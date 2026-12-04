@@ -189,6 +189,11 @@ function landDrag(d) {
   if (charged) {
     state.moveType = "reposition";
     hint(`${d.op.name} charged into ${enemies.map(e => e.name).join(", ")} — Fight!`);
+  } else if (fellBack) {                              // only the secondary move is left, if there is AP for it
+    state.moveType = "dash";
+    hint(d.op.ap >= 1 && !d.op.used.includes("dash")
+      ? `${d.op.name} fell back — drag again to ${M.secondary.label} ${fmtIn(M.secondary.allow(d.op))}".`
+      : `${d.op.name} fell back — no move left this activation.`);
   } else if (state.moveType !== "dash" && !d.op.used.includes("dash")) {
     state.moveType = "dash";
     hint(`${d.op.name}: movement ② still available — drag again to ${M.secondary.label} ${fmtIn(M.secondary.allow(d.op))}".`);

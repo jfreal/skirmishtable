@@ -64,6 +64,8 @@ const enemyStart = s => OPS.filter(o => o.team !== s).length;
 const grade = s => killGrade(kills(s), enemyStart(s), RULES.killOp);
 const killScored = s => opsState.score[s].reduce((a, r) => a + r[2], 0);
 let oldRoll = { tp: 0, n: [0, 0] };
+// a new game: the dice lying in the boxes are from the last one, even in the same turning point
+export function forgetRollOff() { oldRoll = { tp: 0, n: [0, 0] }; }
 function turnBar() {
   const st = turnNow();
   if (!st) return "";

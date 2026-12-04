@@ -153,6 +153,7 @@ export function adjustWounds(op, d) {
   if (op.wounds === 0) { op.alive = false; line += " — <b>incapacitated!</b>"; }
   else if (d < 0 && isInjured(op) && !isInjured({ ...op, wounds: op.wounds - d })) line += " — injured";
   logLine(line, d < 0);
+  if (!op.alive) endCounteract(op, false);   // down in the middle of its counteract: the go passes back
   renderAll();
 }
 function woundClass(op) { const f = op.wounds / op.maxW; return f <= 0.25 ? "crit" : f < 0.5 ? "hurt" : ""; }
@@ -408,7 +409,7 @@ export function undoActivation(op) {
   snapshot();
   if (here) { op.x = st.x; op.y = st.y; op.z = st.z; if (RULES.orders) op.order = st.order; }
   op.ready = true; op.ap = op.apl; op.used = [];
-  if (tray.ctr === op.id) tray.ctr = null;
+  if (tray.ctr === op.id) { tray.ctr = null; tray.ca = tray.ca.filter(id => id !== op.id); }   // the counteract is undone too
   if (tracking()) tray.turn = op.team;
   if (state.sel === op) state.moveType = "reposition";
   logLine(`<b>${op.name}</b> activation undone${here ? " — back where it started" : ""}, ready again.`);
@@ -431,6 +432,7 @@ export function setIncapacitated(op, down) {
     if (state.sel === op) state.sel = null;
     if (state.target === op) state.target = null;
     logLine(`<b>${op.name}</b> is incapacitated — off the table.`, true);
+    endCounteract(op, false);   // down in the middle of its counteract: the go passes back
   } else {
     const moved = Math.hypot(spot[0] - op.x, spot[1] - op.y) > 1e-6;
     op.x = spot[0]; op.y = spot[1];

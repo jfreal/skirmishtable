@@ -11,6 +11,7 @@ import { convertGallowdark, convertVolkusBag, findVolkusBags, parseBSON } from '
 import { buildStatic, renderAll, renderTray } from './board.js';
 import { HINT0, hint, logEl, logLine, svg } from './dom.js';
 import { cancelMode, doUndo, snapshot, tray, undoStack } from './panels.js';
+import { forgetRollOff } from './hud.js';
 import { build3DScene, setView, three, view3D } from '../view3d/table3d.js';
 import { syncBases } from '../view3d/units.js';
 import { RULES, RULESETS, fmtIn, setRuleset } from '../rules/index.js';
@@ -35,6 +36,7 @@ export function loadMap(keyOrMap) {
   undoStack.length = 0;
   restartRecording();             // a new table is a new game to record
   Object.assign(tray, freshTray(startCP(RULES.turn)));
+  forgetRollOff();                // dice left in the boxes are not this game's roll-off
   cancelMode();
   buildStatic();
   renderAll();
