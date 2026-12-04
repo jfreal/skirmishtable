@@ -66,6 +66,8 @@ function plansFor(op, type = state.moveType) {
   // leaving an enemy's control range is a Fall Back, whatever move is picked: the main move's
   // distance at its own AP cost
   if (engagedNow(op)) return [plan({...prim, fallBack: true}, null)];
+  // ...and after one, the main move and the charge are spent: only the secondary move is left
+  if (RULES.fallBack && used("fallback")) return [plan(sec, null)];
   if (type === "charge" && M.charge) return [plan(phase("charge", M.charge), null)];
   if (type === "dash") return primAvail && two ? [plan(sec, prim)] : [plan(sec, null)];
   return secAvail && two ? [plan(prim, sec), plan(sec, prim)] : [plan(prim, null)];
@@ -99,7 +101,7 @@ function planDrag(x, y, hint, up) {
   // routes round it), so dragging there turns the move into a Charge (Move + 2″, 1AP) when
   // one is allowed. A Charge may enter one enemy's control range, then has to stay in it.
   const intoFoes = foesNear(gx, gy, d.op.team, d.op.id, R, layerZ(gl)).length > 0;
-  const charging = !engagedNow(d.op) && (state.moveType === "charge" || (intoFoes && mayCharge(d.op)));
+  const charging = !engagedNow(d.op) && !d.op.used.includes("fallback") && (state.moveType === "charge" || (intoFoes && mayCharge(d.op)));
   d.autoCharge = charging && state.moveType !== "charge";
   const plans = plansFor(d.op, charging ? "charge" : state.moveType);
   let bestPlan = null;
