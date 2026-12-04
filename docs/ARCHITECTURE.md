@@ -43,6 +43,9 @@ A ruleset is a plain object (see `killteam.js`):
 | `cover {range, voidWithin}`, `obscure {fromShooter, fromTarget}` or `null` | `sightAnalysis` |
 | `orders` | Conceal/Engage tokens and the "concealed in cover" verdict |
 | `vantage {accurate: [h1, h2]}` or `null` | `judgeShot`: a Vantage Point shooter sees past light cover on a Conceal target, and gets Accurate 1 / 2 against an Engage target in cover at least `h1` / `h2` below |
+| `fallBack {ap}` (optional) | `ui/input.js`: a move that starts in an enemy's control range is a Fall Back, costs `ap` and is the activation's only move |
+| `turn {points, cp, counteract}` (optional) | `engine/turn.js` and the turn bar: the number of turning points, CP per Strategy phase, the counteract's AP and move cap. Without it the tray only counts turning points and gives 1CP each |
+| `killOp {grades, min, max, bonus}` (optional) | `killThresholds` / `killGrade`, the score sheet's Kill Op line and the End TP log line |
 
 Switching rules reloads the map, because the clearance threshold, climb portals and cached
 route fields depend on the base size and costs.
@@ -313,6 +316,41 @@ start at random free spots off their drop zone, three of them within 1″ of ter
 2″ of an enemy. `?deploy=zones` in the address keeps everyone in the drop zones. `buildWorld`
 itself still deploys into the drop zones, so the headless tests are unaffected.
 
+## The turn sequence (`engine/turn.js`)
+
+The battle tray is one plain object, owned by `engine/turn.js` and shared online like the
+operatives: `{tp, cp, vp, init, prev, turn, ca, ctr}`. `init` is the side with initiative
+(null while the Strategy phase's roll-off is open), `prev` the side that had it in the turning
+point before, `turn` the side whose go it is, `ca` the ids of operatives that have counteracted
+this turning point and `ctr` the one counteracting now. The counteract state is in the tray
+and not on the operatives because share links pack operatives by position (`OP_KEYS` in
+`net/link.js`).
+
+`turnStatus(ops, tray)` works the state out from the operatives each time, so it stays right
+after an undo, an operative going down or a player acting out of turn:
+
+- **strategy**: nobody has initiative. The turn bar (`#hudturn`, drawn by `ui/hud.js`) asks
+  who has it. One die in each dice box is read as the roll-off (`rollOffWinner`: higher
+  decides, a tie goes to the side without initiative last time); dice left from before the
+  turning point began are ignored. Choosing a side gives the other side the extra CP
+  (`setInitiative` in `ui/panels.js`).
+- **firefight / activate**: the bar says whose go it is and how many are ready a side. Ending
+  an activation passes the go.
+- **firefight / counteract**: the side to go has nobody ready and the other side has. The bar
+  offers its expended operatives on Engage that haven't counteracted yet, and Pass. A
+  counteracting operative gets the ruleset's AP for one action; `counterCap` (used by the
+  ruleset's `moves.*.allow`) caps its move. The action ends the counteract by itself
+  (`afterAction`).
+- **end**: everyone is expended. The bar offers End TP, which starts the next Strategy phase.
+
+The app tracks and prompts; it doesn't refuse an activation out of turn. Other rulesets have
+no `turn` field and no turn bar.
+
+**Kill grade.** `killThresholds(start, K)` gives the kills needed per grade for an enemy team
+of `start` operatives (grade g of 5 at that share of the team, rounded). The score sheet shows
+each side's grade and the next threshold, and a button puts the Kill VP it is owed into the
+current turning point's row.
+
 ## Volkus data and TTS conventions
 
 These were all verified against the official map cards (`tools/verify_maps.py`):
@@ -424,6 +462,8 @@ materials) plays them on out-of-step waves with a phase per operative. A loop dr
   - randomized route legality on every map: free legs, finite climbs, cost equals the drawn
     increments, within the cap
   - sight, cover and obscuring on a nooked target
+  - the turn sequence: the roll-off and its tie-break, CP per turning point, whose go it is,
+    who may counteract, the counteract's move cap, kill grades
   - valid shots on small test boards under all three rulesets: heavy vs light, the cover
     distance, the 2" void, Conceal, and the attacker's choice of base point
   - the BSON and Gallowdark importers, on the real Workshop saves (`npm run fetch:saves`

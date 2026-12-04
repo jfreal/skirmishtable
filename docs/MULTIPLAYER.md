@@ -200,7 +200,7 @@ From reading the code:
 | Map choice | `MAP` in `src/engine/world.js` | a key, e.g. `"v1"` | Built-in maps send the key. Each browser runs `buildWorld()` itself, which is deterministic. Imported TTS maps (`MAPS.imp1`, `MAPS.import`) exist only in the host's browser, so the host sends the converted map object (terrain rects or piece placements, no meshes). |
 | Ruleset | `RULES` in `src/rules/index.js` | an id | Guest runs `useRuleset(id, false)` then loads the map. |
 | Operatives | `OPS` in `src/engine/world.js` | about 3 KB for 12 | `x, y, ap, used, wounds, alive, order, ready, weapon`. Plain JSON already: `snapshot()` serialises it. |
-| Turning point, CP, VP | `tray` in `src/ui/panels.js` | tiny | `{tp, cp, vp}` |
+| Turning point, CP, VP, the turn sequence | `tray` in `src/engine/turn.js` | tiny | `{tp, cp, vp, init, prev, turn, ca, ctr}`: who has initiative, whose go it is, who has counteracted |
 | Miniatures picks | `minis` in `src/view3d/units.js` | tiny | Team id and model index per operative, per side. |
 | Game log | `#log`, written by `logLine()` in `src/ui/dom.js` | small | The lines are HTML. See "Safety" below. |
 | Undo | `undoStack` in `src/ui/panels.js` | up to 40 snapshots | Should live on the host only. |

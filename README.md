@@ -104,6 +104,7 @@ src/
     grid.js             0.1" terrain grid, scanned-piece composition, clearance map
     movement.js         climbing, route search, whole-inch increments
     sight.js            line of sight, cover, obscuring, shadow polygon
+    turn.js             the turn sequence: the battle tray, initiative, counteract, kill grade
     geometry.js, dice.js
   import/tts.js         Tabletop Simulator importers (BSON, Volkus bags, Gallowdark)
   ui/                   SVG board, side panels, pointer input, map picker
@@ -114,6 +115,7 @@ tests/e2e/              Playwright: 3D and 2D drags (mouse, and finger on a phon
 tools/                  Python asset pipeline (fetch, trace footprints, generate data, verify)
 scripts/                build helpers and the map exporter for verification
 docs/ARCHITECTURE.md    how the engine works, in detail
+docs/BATTLE-REPORTS.md  notes on how people play online in Tabletop Simulator, and what it means for the app
 ```
 
 The engine never imports UI code. `buildWorld(map)` does everything a map needs for the rules
@@ -171,7 +173,14 @@ These describe Kill Team, the reference ruleset; the others change the numbers a
   scanned terrain has none.
 - **Other operatives** don't block routes, and players adjudicate control-range rules.
   Charges aren't checked for ending in control range.
-- The battle tray, dice and actions are a light mock. The focus is measuring, terrain and sight.
+- **The turn sequence** is tracked, not enforced: the turn bar over the table asks who has
+  initiative, gives CP by the rule, says whose go it is and offers a counteract (one free
+  1AP action, 2″ of movement at most) when a side has run out of ready operatives. A move
+  that starts in an enemy's control range is a Fall Back (2AP). "Other action" on the
+  operative card spends 1AP on anything the app doesn't model (a mission action, picking up
+  a marker).
+- Shoot and Fight resolve by themselves and know one weapon rule (Ceaseless). Roll in the
+  dice boxes for anything else.
 
 ## Assets and licensing
 
@@ -246,6 +255,8 @@ Taken from how players run Kill Team in Tabletop Simulator:
   **markers** (grenades, mission tokens) to drop on the table. Cards are cut from the mod's own
   card sheets and load like the models (`src/data/tts-ops.js`, built by `npm run tts:ops`;
   links to the Steam CDN and imgur). Once a VP is entered the sheet keeps the tray's VP.
+  The Kill Op line shows each side's kill grade and the kills the next one takes, with a
+  button that adds the Kill VP it is owed.
 - **Status cards** on each side's edge of the table: game-wide notes the players type
   themselves (a header, a main line like "+1", a line of small text), for ploys in play,
   initiative or a game state. The app stores the text and knows no rules. Shown as a chip per
