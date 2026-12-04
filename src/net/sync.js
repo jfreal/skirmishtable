@@ -167,7 +167,7 @@ function flush() {
 // Called on every tape redraw. Sends this player's tape when it changed, at most about ten
 // times a second (the last change always goes). Guests send to the host, which passes it on.
 const TAPE_MS = 100;
-let tapeSent = "null", tapeTimer = null, tapeAt = 0;
+let tapeSent = "null", tapeTimer = null, tapeAt = 0;   // tapeSent: the JSON last sent ("null" = no tape); "" = send again whatever it is
 const myTape = () => state.mode === "ruler" ? state.tape : null;
 export function shareTape() {
   if (!online() || tapeTimer || (net.seat !== 0 && net.seat !== 1)) return;
@@ -184,7 +184,8 @@ export function shareTape() {
   }, Math.max(0, TAPE_MS - (performance.now() - tapeAt)));
 }
 // someone joined or left: show them this browser's tape as it stands
-function reshareTape() { tapeSent = "null"; shareTape(); }
+// ("" and not "null": a tape just cleared, its send still waiting, must still go out)
+function reshareTape() { tapeSent = ""; shareTape(); }
 function peerTape(seat, tape) {
   if (seat !== 0 && seat !== 1) return;
   const t = cleanTape(tape);

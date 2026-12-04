@@ -377,6 +377,7 @@ test('the tape measure on the 2D map: legs round a corner, then base edge to bas
   await page.mouse.move(mid.x, mid.y);
   await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '3.0');   // follows the pointer
   await click(23, 12);
+  expect(await kz(page, () => skirmishtable.state.tape.cur)).toBe(null);      // a click commits the corner: no stale live end
   await click(23, 16, { clickCount: 2 });
   await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '7.0');
   expect(await kz(page, () => [skirmishtable.state.tape.done, skirmishtable.state.tape.pts.length])).toEqual([true, 3]);
@@ -401,6 +402,14 @@ test('the tape measure on the 2D map: legs round a corner, then base edge to bas
   await expect(page.locator('#placebtn')).toBeHidden();
   await page.locator('#undo').click();
   expect(await kz(page, () => skirmishtable.world.OPS.find(o => o.id === 'A2').x)).toBe(10);
+
+  // a single leg that changes height still shows the walk and the climb as two numbers
+  // (Undo left measuring, so switch it back on)
+  expect(await kz(page, () => skirmishtable.state.mode)).toBe(null);
+  await page.locator('#rulerbtn').click();
+  await kz(page, () => { skirmishtable.state.tape = { from: null, pts: [[20, 12, 0], [23, 12, 2]], to: null, done: true, cur: null }; skirmishtable.renderAll(); });
+  await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '5.0');
+  await expect(page.locator('#board g[data-tape="mine"]')).toContainText('3.0″ + 2.0″ up');
 
   // Esc leaves measuring
   await page.keyboard.press('Escape');

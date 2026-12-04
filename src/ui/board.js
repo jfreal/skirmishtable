@@ -448,7 +448,8 @@ function drawTape(g, v, col) {
     stroke:col, "stroke-width":2, "stroke-dasharray":"4 3", "data-tape-ghost":"1"}, g);
   for (const p of v.pts) el("circle", {cx:px(p.x), cy:px(p.y), r:3.5, fill:"#fbf6ea", stroke:col, "stroke-width":2}, g);
   if (!v.legs.length) return;
-  if (v.legs.length > 1) for (const l of v.legs) label(px((l.p.x + l.q.x) / 2), px((l.p.y + l.q.y) / 2) + 4, legText(l));
+  // a lone flat leg is just the total; a leg that changes height always shows its two numbers
+  for (const l of v.legs) if (v.legs.length > 1 || (l.dz && !l.edge)) label(px((l.p.x + l.q.x) / 2), px((l.p.y + l.q.y) / 2) + 4, legText(l));
   const end = v.pts[v.pts.length - 1], up = v.to ? px(opR(v.to)) + 12 : v.ghost ? px(v.ghost.r) + 12 : 16;
   label(px(end.x), Math.max(16, px(end.y) - up), totalText(v), {"data-tape-total": tenth(v.total).toFixed(1)});
 }

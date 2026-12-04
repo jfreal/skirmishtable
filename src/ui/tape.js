@@ -83,7 +83,10 @@ export function tapeClick(p) {
     const last = t.pts[t.pts.length - 1];
     const again = t.pts.length > 1 && now - lastClick < 350 && dist(last[0], last[1], x, y) < 0.25;   // a double click
     if (!again) t.pts.push([x, y, heightOf(p)]);
-    if (again || t.pts.length >= TAPE_MAX) { t.done = true; t.cur = null; }
+    if (again || t.pts.length >= TAPE_MAX) t.done = true;
+    // the live end starts again from the new corner: the old one may be on another floor
+    // (Shift held for the click only), and Enter must not commit it
+    t.cur = null;
   }
   lastClick = now;
   changed();

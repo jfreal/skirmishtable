@@ -490,7 +490,8 @@ export function sync3DTapes() {
       g.add(ring);
     }
     if (!v.legs.length) continue;
-    if (v.legs.length > 1) for (const l of v.legs) {
+    for (const l of v.legs) {
+      if (v.legs.length < 2 && !(l.dz && !l.edge)) continue;   // a lone flat leg is just the total
       const lab = cachedText(legText(l), "#2b2118", "#fbf6ea", 0.55);
       lab.position.set((l.p.x + l.q.x) / 2, Math.max(l.p.z, l.q.z) + 0.75, (l.p.y + l.q.y) / 2);
       g.add(lab);
