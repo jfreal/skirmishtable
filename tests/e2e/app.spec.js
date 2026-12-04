@@ -418,7 +418,7 @@ test('a Fall Back needs 2AP and no Reposition or Charge before it; Other action 
     await kz(page, pick => { skirmishtable.state.moveType = pick; }, pick);
     const during = await drag(page, [10.71, 7.48], [12.05, 4.25]);
     expect(during.total).toBeLessThanOrEqual(3);                            // a Dash's reach, not a Reposition's or a Charge's
-    expect((await a2())[3].filter(t => t !== 'dash')).toEqual(['reposition', 'fallback']);
+    expect((await a2()).slice(2)).toEqual([0, ['reposition', 'fallback', 'dash']]);   // the Dash is spent, and its AP
   }
   await set(0, ['reposition', 'fallback']);
   // no AP left: Other action is off
