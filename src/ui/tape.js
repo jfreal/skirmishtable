@@ -75,14 +75,20 @@ export function tapeClick(p) {
   if (state.mode !== "ruler") return;
   const now = performance.now(), t = state.tape, o = p.op ? opAt(p.op) : null;
   const x = clamp(p.x, BW), y = clamp(p.y, BH);
+  // the second click of a double click on the spot (or base) that just finished the tape: keep it
+  if (t && t.done && now - lastClick < 350) {
+    const last = t.pts[t.pts.length - 1];
+    if (o && t.to ? o.id === t.to : dist(last[0], last[1], x, y) < 0.25) return;
+  }
   if (!t || t.done) {                              // a new tape; on an operative, its base walks the tape
-    state.tape = { from: o ? o.id : null, pts: [o ? [o.x, o.y, o.z || 0] : [x, y, heightOf(p)]], to: null, done: false, cur: null };
+    // the height is read at the snapped point, so a point is never left hanging off a floor's edge
+    state.tape = { from: o ? o.id : null, pts: [o ? [o.x, o.y, o.z || 0] : [x, y, heightOf({ ...p, x, y })]], to: null, done: false, cur: null };
   } else if (o && o.id !== t.from) {               // ends on a base
     t.to = o.id; t.done = true; t.cur = null;
   } else {
     const last = t.pts[t.pts.length - 1];
     const again = t.pts.length > 1 && now - lastClick < 350 && dist(last[0], last[1], x, y) < 0.25;   // a double click
-    if (!again) t.pts.push([x, y, heightOf(p)]);
+    if (!again) t.pts.push([x, y, heightOf({ ...p, x, y })]);
     if (again || t.pts.length >= TAPE_MAX) t.done = true;
     // the live end starts again from the new corner: the old one may be on another floor
     // (Shift held for the click only), and Enter must not commit it
@@ -95,7 +101,8 @@ export function tapeClick(p) {
 export function tapeMove(p) {
   const t = state.tape;
   if (state.mode !== "ruler" || !t || t.done || !p) return;
-  t.cur = { x: clamp(p.x, BW), y: clamp(p.y, BH), z: heightOf(p), op: p.op && p.op !== t.from ? p.op : null };
+  const x = clamp(p.x, BW), y = clamp(p.y, BH);
+  t.cur = { x, y, z: heightOf({ ...p, x, y }), op: p.op && p.op !== t.from ? p.op : null };
   renderTapes();
 }
 // Enter: finish where the pointer is
@@ -137,7 +144,10 @@ export function placeByHand() {
   if (!p) return;
   const { op, v } = p, g = v.ghost;
   useBase(opR(op));
-  const l = layerAt(g.x, g.y, g.z), hit = placeBlocked(g.x, g.y, op.id, l);
+  const l = layerAt(g.x, g.y, g.z);
+  // the tape ends up on a floor, but there is no floor under that spot: don't drop it to the table
+  if (Math.abs(layerZ(l) - g.z) > 0.01) { hint(`Can't place ${op.name} there: no floor under its base at that height.`); return; }
+  const hit = placeBlocked(g.x, g.y, op.id, l);
   if (hit) {
     hint(`Can't place ${op.name} there: ${hit.id === "terrain" || hit.id === "no room on the floor" ? "its base doesn't fit (terrain)"
       : hit.id === "board edge" ? "its base would hang off the board" : hit.id + " is in the way"}.`);
