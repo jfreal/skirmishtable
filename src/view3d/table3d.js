@@ -21,6 +21,8 @@ import { closeOpMenu } from '../ui/opmenu.js';
 import { SHOT_KINDS, shotsFrom } from '../engine/shots.js';
 import { coneShadows, sightCone, visibilityPolygon } from '../engine/sight.js';
 import { opR } from '../engine/geometry.js';
+import { legText, totalText } from '../engine/measure.js';
+import { tapeClick, tapeMove, tapesToDraw } from '../ui/tape.js';
 import { addModels, ensureManifest, hasModels, progress, retryFailed, setRedraw, steamBytes, steamRemembered, useSteamSource } from './models.js';
 import { onMinisChange, unitObject } from './units.js';
 import { onOptionChange, options } from '../ui/options.js';
@@ -57,6 +59,7 @@ export function requestRender(shadows = false) {
 // The charge-path markers (threatGhost) ride the same loop, and so do the miniatures'
 // idle motion (idle.js), which alone draws at most ~30 frames a second.
 let animating = false, idling = false, animLoop = false, pathAnims = [], lastFrame = 0;
+let tapeFrame = 0;          // a pending redraw of the tape's live end
 const looping = () => animating || idling || pathAnims.length > 0;
 function setAnimating(on, idle = idling) {
   animating = on; idling = idle;
@@ -188,15 +191,16 @@ function tokenAt(ev) {
 }
 // screen -> board inches on the surface under the pointer: [x, y, layer], an upper floor
 // (grid LEVELS, highest first) where the ray meets one with room for the moving base,
-// else the table top (null when the ray misses the table plane)
-function groundPick(ev) {
+// else the table top (null when the ray misses the table plane). fit = false takes any
+// floor under the pointer, base or no base (the tape measure).
+function groundPick(ev, fit = true) {
   three.raycaster.setFromCamera(ndc(ev), three.camera);
   const ray = three.raycaster.ray;
   if (Math.abs(ray.direction.y) < 1e-6) return null;
   const at = h => { const t = (h - ray.origin.y) / ray.direction.y; return t < 0 ? null : [ray.origin.x + ray.direction.x * t, ray.origin.z + ray.direction.z * t]; };
   for (const L of [...LEVELS].sort((a, b) => b.z - a.z)) {
     const p = at(L.z);
-    if (p && floorAt(L, p[0], p[1]) && onLayer(L.l, () => ptFree(p[0], p[1]))) return [p[0], p[1], L.l];
+    if (p && floorAt(L, p[0], p[1]) && (fit === false || onLayer(L.l, () => ptFree(p[0], p[1])))) return [p[0], p[1], L.l];
   }
   const p = at(0);
   return p && [p[0], p[1], 0];
@@ -448,6 +452,62 @@ function threatGhost(g, at, [gx, gy], R, gz, routes) {
   lab.position.set(gx, gz + 1.8, gy);
   g.add(lab);
 }
+// The tape measures (ui/tape.js), mirroring the 2D map: a ribbon per leg, a dot on every
+// corner, the base that walked the tape as a ghost, and the numbers. A leg that changes
+// height walks flat, then goes straight up or down; a range between floors is one line.
+const tapeMats = {};
+// drawn over the terrain: a tape behind a wall is still a tape you need to read
+function tapeMat(hex) {
+  if (!tapeMats[hex]) { tapeMats[hex] = new THREE.MeshBasicMaterial({color: lin(hex), depthTest: false}); tapeMats[hex].userData.shared = true; }
+  return tapeMats[hex];
+}
+export function sync3DTapes() {
+  if (!three) return;
+  const g = three.tapeGroup, lift = 0.12, W = 0.16;
+  clearGroup(g);
+  const over = (from, hex) => { for (let i = from; i < g.children.length; i++) { g.children[i].material = tapeMat(hex); g.children[i].renderOrder = 8; } };
+  for (const {col, v} of tapesToDraw()) {
+    const hex = parseInt(col.slice(1), 16), n0 = g.children.length;
+    for (const l of v.legs) {
+      const {p, q} = l;
+      if (l.edge || !l.dz) ribbon(g, p.x, p.y, p.z + lift, q.x, q.y, q.z + lift, W, hex);
+      else {
+        ribbon(g, p.x, p.y, p.z + lift, q.x, q.y, p.z + lift, W, hex);
+        ribbon(g, q.x, q.y, p.z + lift, q.x + 1e-4, q.y, q.z + lift, W, hex);
+      }
+    }
+    over(n0, hex);
+    const n1 = g.children.length;
+    for (const p of v.pts) dot(g, p.x, p.y, p.z + lift, 0.12, 0xfbf6ea);
+    over(n1, 0xfbf6ea);
+    if (v.ghost) {
+      const {x, y, z, r} = v.ghost;
+      const ghost = new THREE.Mesh(geo(`ghost ${r}`, () => new THREE.CylinderGeometry(r, r, 1.35, 24)), flatMat(hex, 0.35));
+      ghost.position.set(x, z + 0.675, y);
+      g.add(ghost);
+      const ring = new THREE.Mesh(torus(r + 0.08, 0.05, 32), flatMat(hex));
+      ring.rotation.x = Math.PI / 2; ring.position.set(x, z + 0.06, y);
+      g.add(ring);
+    }
+    if (!v.legs.length) continue;
+    if (v.legs.length > 1) for (const l of v.legs) {
+      const lab = cachedText(legText(l), "#2b2118", "#fbf6ea", 0.55);
+      lab.position.set((l.p.x + l.q.x) / 2, Math.max(l.p.z, l.q.z) + 0.75, (l.p.y + l.q.y) / 2);
+      g.add(lab);
+    }
+    const end = v.pts[v.pts.length - 1], total = cachedText(totalText(v), "#14110e", col, 0.8);
+    total.position.set(end.x, end.z + (v.to || v.ghost ? 2.6 : 1.3), end.y);
+    g.add(total);
+  }
+  requestRender();
+}
+// the board point a pointer event measures from or to: the model under it, else the surface
+function tapePoint(ev) {
+  const op = tokenAt(ev);
+  if (op && op.alive) return {x: op.x, y: op.y, z: op.z || 0, op: op.id};
+  const p = groundPick(ev, false);
+  return p && {x: p[0], y: p[1], z: layerZ(p[2])};
+}
 export function sync3DOverlay() {
   if (!three) return;
   const g = three.overlayGroup;
@@ -556,7 +616,10 @@ function init3D() {
   let down = null;
   renderer.domElement.addEventListener("pointerdown", ev => { down = [ev.clientX, ev.clientY]; });
   renderer.domElement.addEventListener("pointerup", ev => {
-    if (state.mode !== "marker" || !down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 5) return;
+    if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 5) return;
+    // the tape measure: a click adds a point (a drag still orbits)
+    if (state.mode === "ruler" && ev.button === 0) { const t = tapePoint(ev); if (t) tapeClick(t); return; }
+    if (state.mode !== "marker") return;
     const p = groundPick(ev);
     if (p && p[0] >= 0 && p[1] >= 0 && p[0] <= BW && p[1] <= BH) placeMarkerAt(p[0], p[1]);
   });
@@ -579,9 +642,9 @@ function init3D() {
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 6; controls.maxDistance = 90;
   controls.addEventListener("change", () => requestRender());
-  const terrainGroup = new THREE.Group(), opsGroup = new THREE.Group(), overlayGroup = new THREE.Group();
-  scene.add(terrainGroup); scene.add(opsGroup); scene.add(overlayGroup);
-  three = {renderer, scene, camera, controls, terrainGroup, opsGroup, overlayGroup, box, raycaster: new THREE.Raycaster()};
+  const terrainGroup = new THREE.Group(), opsGroup = new THREE.Group(), overlayGroup = new THREE.Group(), tapeGroup = new THREE.Group();
+  scene.add(terrainGroup); scene.add(opsGroup); scene.add(overlayGroup); scene.add(tapeGroup);
+  three = {renderer, scene, camera, controls, terrainGroup, opsGroup, overlayGroup, tapeGroup, box, raycaster: new THREE.Raycaster()};
   // Grab a token to move it (capture phase, so OrbitControls never sees that press);
   // anywhere else orbits as usual.
   box.addEventListener("pointerdown", ev => {
@@ -612,6 +675,12 @@ function init3D() {
   window.addEventListener("pointerup", () => { controls.enabled = true; });
   window.addEventListener("pointercancel", () => { controls.enabled = true; });
   box.addEventListener("pointermove", ev => {
+    if (state.mode === "ruler") {          // the tape's live end follows the pointer, once a frame
+      renderer.domElement.style.cursor = "crosshair";
+      if (!state.tape || state.tape.done || tapeFrame) return;
+      tapeFrame = requestAnimationFrame(() => { tapeFrame = 0; tapeMove(tapePoint(ev)); });
+      return;
+    }
     if (!state.drag) renderer.domElement.style.cursor = tokenAt(ev) ? "grab" : "";
   });
   panKeys();
@@ -911,7 +980,7 @@ export function flashOp3D(op) {
 // The TTS models aren't on this server (third-party assets): say so instead of silently
 // showing block terrain, and offer to load them from Steam.
 const NOTE_NO_MODELS = `Block terrain: this site doesn't host the TTS models. Load them straight from Steam (${Math.round(steamBytes / 1e6)} MB, once).`;
-const NOTE3D = "Drag an operative to move it · drag the table to orbit, scroll to zoom, WASD to pan · the ruler is on the 2D map.";
+const NOTE3D = "Drag an operative to move it · drag the table to orbit, scroll to zoom, WASD to pan · Measure works here too.";
 function showModels(note) {
   const btn = document.getElementById("loadtts");
   btn.style.display = "none";
@@ -963,7 +1032,7 @@ export function wireViewToggle() {
       ...[...textCache.values()].map(s => s.material)];
     for (const c of [labelMats, woundMats, shotTagMat]) for (const k in c) delete c[k];
     textCache.clear();
-    if (three) { sync3DOps(); sync3DOverlay(); }
+    if (three) { sync3DOps(); sync3DOverlay(); sync3DTapes(); }
     for (const m of old) { m.map.dispose(); m.dispose(); }
   });
   document.getElementById("view2d").onclick = () => setView(false);

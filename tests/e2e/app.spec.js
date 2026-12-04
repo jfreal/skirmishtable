@@ -359,3 +359,74 @@ test('the Miniatures panel adds and removes operatives, and undo brings one back
   expect(team.models[b7.pick].name).toBe(groups[0]);
   await expect(page.locator('#minis .minipick[data-op="B7"]')).toHaveValue(String(b7.pick));
 });
+
+// The tape measure (Measure button): click a start, click corners; an operative at either
+// end means "to the edge of its base". Bases here are the ruleset's 28mm: 0.551" radius.
+const tapeTotal = page => page.locator('#board text[data-tape-total]');
+test('the tape measure on the 2D map: legs round a corner, then base edge to base edge, and place by hand', async ({ page }) => {
+  await to2D(page);
+  await place(page, 'A2', 10, 12);
+  await place(page, 'B1', 17, 12);
+  await page.locator('#rulerbtn').click();
+  await expect(page.locator('#rulerbtn')).toHaveClass(/active/);
+  const click = async (x, y, opts) => { const p = await toScreen(page, x, y); await page.mouse.click(p.x, p.y, opts); };
+
+  // a free tape: two legs, finished with a double click
+  await click(20, 12);
+  const mid = await toScreen(page, 23, 12);
+  await page.mouse.move(mid.x, mid.y);
+  await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '3.0');   // follows the pointer
+  await click(23, 12);
+  await click(23, 16, { clickCount: 2 });
+  await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '7.0');
+  expect(await kz(page, () => [skirmishtable.state.tape.done, skirmishtable.state.tape.pts.length])).toEqual([true, 3]);
+  await expect(page.locator('#placebtn')).toBeHidden();                       // no operative on this tape
+  await page.keyboard.press('Backspace');                                     // takes the last corner off again
+  expect(await kz(page, () => [skirmishtable.state.tape.done, skirmishtable.state.tape.pts.length])).toEqual([false, 2]);
+  await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace');
+  expect(await kz(page, () => skirmishtable.state.tape)).toBe(null);
+
+  // from an operative, round a corner, to another operative: its base walks the tape
+  await click(10, 12); await click(13, 12); await click(17, 12);
+  await expect(tapeTotal(page)).toHaveAttribute('data-tape-total', '5.9');    // 3 + (4 - two base radii)
+  await expect(tapeTotal(page)).toContainText('edge to edge');
+  await expect(page.locator('#board circle[data-tape-ghost]')).toHaveCount(1);
+  await expect(page.locator('#placebtn')).toBeVisible();
+  await page.locator('#placebtn').click();
+  const at = await kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'A2'); return [o.x, o.y, o.ap, o.used.length]; });
+  expect(at[0]).toBeCloseTo(17 - 2 * 0.551, 2);                               // touching B1
+  expect(at[1]).toBeCloseTo(12, 6);
+  expect(at.slice(2)).toEqual([2, 0]);                                        // no AP, no move action: the players adjudicate
+  await expect(page.locator('#log')).toContainText('placed by hand, 5.9″ measured over 2 legs');
+  await expect(page.locator('#placebtn')).toBeHidden();
+  await page.locator('#undo').click();
+  expect(await kz(page, () => skirmishtable.world.OPS.find(o => o.id === 'A2').x)).toBe(10);
+
+  // Esc leaves measuring
+  await page.keyboard.press('Escape');
+  expect(await kz(page, () => skirmishtable.state.mode)).toBe(null);
+  await expect(page.locator('#rulerbtn')).not.toHaveClass(/active/);
+});
+
+test('the tape measure works on the 3D table too', async ({ page }) => {
+  await place(page, 'A2', 10, 12);
+  await place(page, 'B1', 17, 12);
+  await page.locator('#rulerbtn').click();
+  expect(await kz(page, () => skirmishtable.table3d.view3D)).toBe(true);      // it no longer switches to the 2D map
+  const click = async (x, y, z = 0) => { const p = await toScreen3D(page, x, y, z); await page.mouse.click(p.x, p.y); };
+  // two spots on the table, finished with Enter
+  await click(20, 12); await click(24, 12);
+  await page.keyboard.press('Enter');
+  const free = await kz(page, () => { const t = skirmishtable.state.tape, [a, b] = t.pts;
+    return { done: t.done, n: t.pts.length, len: Math.hypot(b[0] - a[0], b[1] - a[1]), drawn: skirmishtable.table3d.three.tapeGroup.children.length }; });
+  expect(free.done).toBe(true);
+  expect(free.n).toBe(2);
+  expect(free.len).toBeCloseTo(4, 1);
+  expect(free.drawn).toBeGreaterThan(3);                                      // ribbon, two dots, the number
+  // model to model: edge to edge, and the ghost base for Place
+  await click(10, 12, 0.7); await click(17, 12, 0.7);
+  expect(await kz(page, () => { const t = skirmishtable.state.tape; return [t.from, t.to, t.done]; })).toEqual(['A2', 'B1', true]);
+  await expect(page.locator('#placebtn')).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await kz(page, () => skirmishtable.table3d.three.tapeGroup.children.length)).toBe(0);
+});

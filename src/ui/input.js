@@ -16,6 +16,7 @@ import { hint, logLine, svg } from './dom.js';
 import { cancelMode, defaultMoveType, refreshSight, snapshot, toggleOrder } from './panels.js';
 import { mayControl } from '../net/sync.js';
 import { cancelMarker, placeMarkerAt } from './ops.js';
+import { opUnder, tapeBack, tapeClick, tapeFinish, tapeMove } from './tape.js';
 import { openOpMenu } from './opmenu.js';
 
 function svgPoint(ev) {
@@ -215,7 +216,9 @@ export function opMenuAt(op, ev) {
 // Wiring: event listeners and button handlers (called once from main.js).
 export function wireInput() {
   svg.addEventListener("pointermove", ev => {
-    if (state.mode === "ruler" && state.rulerPts.length === 1) renderOverlay(svgPoint(ev));
+    if (state.mode !== "ruler" || !state.tape || state.tape.done) return;
+    const [x, y] = svgPoint(ev);
+    tapeMove({x, y, op: opUnder(x, y), up: ev.shiftKey});
   });
   /* drag to move — Pointer Events, so mouse, touch and pen all work: pointerdown on a
      token arms a drag; moving past a small threshold activates it; the path auto-routes
@@ -267,12 +270,7 @@ export function wireInput() {
     if (state.suppressClick) return;
     const [x, y] = svgPoint(ev);
     if (state.mode === "marker" && placeMarkerAt(x, y)) return;
-    if (state.mode === "ruler") {
-      if (state.rulerPts.length >= 2) state.rulerPts = [];
-      state.rulerPts.push([x, y]);
-      renderOverlay([x, y]);
-      return;
-    }
+    if (state.mode === "ruler") { tapeClick({x, y, op: opUnder(x, y), up: ev.shiftKey}); return; }
     const oid = ev.target.closest && ev.target.closest("[data-oid]") ? ev.target.closest("[data-oid]").getAttribute("data-oid") : null;
     if (oid) clickOp(oid);
   });
@@ -284,6 +282,11 @@ export function wireInput() {
     opMenuAt(OPS.find(o => o.id === gEl.getAttribute("data-oid")), ev);
   });
   document.addEventListener("keydown", ev => {
-    if (ev.key === "Escape") { cancelMarker(); cancelMode(); renderAll(); }
+    if (ev.key === "Escape") { cancelMarker(); cancelMode(); renderAll(); return; }
+    // the tape measure: Enter finishes it, Backspace takes the last corner off
+    const typing = ev.target && (ev.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName));
+    if (state.mode !== "ruler" || typing || (ev.key !== "Enter" && ev.key !== "Backspace")) return;
+    ev.preventDefault();                 // Enter would also press the button that has the focus
+    if (ev.key === "Enter") tapeFinish(); else tapeBack();
   });
 }
