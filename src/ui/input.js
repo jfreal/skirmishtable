@@ -63,9 +63,10 @@ function plansFor(op, type = state.moveType) {
   };
   const primAvail = !used("reposition") && !used("charge"), secAvail = !used("dash");
   const two = op.ap >= 2;                             // a second move action needs a second AP
-  if (type === "charge" && M.charge) return [plan(phase("charge", M.charge), null)];
-  // leaving an enemy's control range is a Fall Back: the main move, alone, at its own AP cost
+  // leaving an enemy's control range is a Fall Back, whatever move is picked: the main move's
+  // distance at its own AP cost
   if (engagedNow(op)) return [plan({...prim, fallBack: true}, null)];
+  if (type === "charge" && M.charge) return [plan(phase("charge", M.charge), null)];
   if (type === "dash") return primAvail && two ? [plan(sec, prim)] : [plan(sec, null)];
   return secAvail && two ? [plan(prim, sec), plan(sec, prim)] : [plan(prim, null)];
 }
@@ -98,7 +99,7 @@ function planDrag(x, y, hint, up) {
   // routes round it), so dragging there turns the move into a Charge (Move + 2″, 1AP) when
   // one is allowed. A Charge may enter one enemy's control range, then has to stay in it.
   const intoFoes = foesNear(gx, gy, d.op.team, d.op.id, R, layerZ(gl)).length > 0;
-  const charging = state.moveType === "charge" || (intoFoes && mayCharge(d.op));
+  const charging = !engagedNow(d.op) && (state.moveType === "charge" || (intoFoes && mayCharge(d.op)));
   d.autoCharge = charging && state.moveType !== "charge";
   const plans = plansFor(d.op, charging ? "charge" : state.moveType);
   let bestPlan = null;
@@ -128,6 +129,8 @@ function planDrag(x, y, hint, up) {
     d.why = placeBlocked(end[0], end[1], d.op.id, d.goalLayer) ? "occupied"
       : charging && !d.foes.length ? "a Charge must end within engagement range"
       : pl.p1.fallBack && tray.ctr === d.op.id ? `a Fall Back costs ${RULES.fallBack.ap}AP — a counteract is one action`
+      : pl.p1.fallBack && ["reposition", "charge"].some(t => d.op.used.includes(t)) ? `a Fall Back can't follow a ${RULES.moves.primary.label} or ${RULES.moves.charge.label} in the same activation`
+      : pl.p1.fallBack && d.op.ap < RULES.fallBack.ap ? `a Fall Back costs ${RULES.fallBack.ap}AP — ${d.op.name} has ${d.op.ap} left`
       : pl.p1.fallBack && (d.foes.length || intoFoes) ? "a Fall Back can't end within an enemy's control range"
       : !charging && (d.foes.length || intoFoes) && RULES.moves.charge ? "engagement range — can't Charge after moving"
       : null;

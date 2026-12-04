@@ -21,8 +21,8 @@ function midGame(key = "v1") {
   return { rules: "killteam", map: key, mapName: world.MAP.name, ops,
     tray: { tp: 3, cp: [1, 4], vp: [5, 7], init: 1, prev: 0, turn: 0, ca: ["A2"], ctr: null },
     minis: [{ team: "kasrkin", picks: { A1: 2, A2: 0, A3: 5 } }, { team: null, picks: {} }],
-    dice: [{ who: 0, label: "", hit: 3, dice: [], rerolled: [] },
-           { who: 1, label: "Shoot: Sarn at Vekk", hit: 4, dice: [1, 3, 4, 6, 6], rerolled: [1] }],
+    dice: [{ who: 0, label: "", hit: 3, dice: [], rerolled: [], n: 0 },
+           { who: 1, label: "Shoot: Sarn at Vekk", hit: 4, dice: [1, 3, 4, 6, 6], rerolled: [1], n: 7 }],
     // a busy score sheet: cards picked, VP in every turning point, six markers dragged about
     mission: { set: 0, crit: 2, tac: [1, 4], primary: [0, 2],
       score: [0, 1].map(s => [0, 1, 2, 3].map(tp => [0, 1, 2].map(c => (s + tp + c) % 4))),

@@ -174,13 +174,16 @@ These describe Kill Team, the reference ruleset; the others change the numbers a
 - **Other operatives** don't block routes, and players adjudicate control-range rules.
   Charges aren't checked for ending in control range.
 - **The turn sequence** is tracked, not enforced: the turn bar over the table asks who has
-  initiative, gives CP by the rule, says whose go it is and offers a counteract (one free
-  1AP action, 2″ of movement at most) when a side has run out of ready operatives. A move
-  that starts in an enemy's control range is a Fall Back (2AP). "Other action" on the
-  operative card spends 1AP on anything the app doesn't model (a mission action, picking up
-  a marker).
-- Shoot and Fight resolve by themselves and know one weapon rule (Ceaseless). Roll in the
-  dice boxes for anything else.
+  initiative, gives CP by the rule, says whose go it is and offers a counteract when a side
+  has run out of ready operatives while the other side has some: one free 1AP action, 2″ of
+  movement at most, by an expended operative on Engage that hasn't counteracted this turning
+  point. "Other action" on the operative card spends 1AP on anything the app doesn't model
+  (a mission action, picking up a marker).
+- **Fall Back.** A move that starts in an enemy's control range is a Fall Back: 2AP, it
+  can't end in control range, and it can't share an activation with a Reposition or Charge.
+  These are checked, like other moves.
+- Shoot and Fight resolve by themselves, and in a fight nobody blocks. Roll in the dice
+  boxes to play a roll out by hand.
 
 ## Assets and licensing
 

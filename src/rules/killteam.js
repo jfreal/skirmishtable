@@ -26,7 +26,7 @@ export default {
   obscure: { fromShooter: 1, fromTarget: 2 },  // sight-blocking terrain more than these from the shooter's / target's base
   orders: true,                          // Conceal/Engage: concealed in cover = not a valid target
   vantage: { accurate: [2, 4] },         // a Vantage Point this many inches above the target gives Accurate 1 / 2
-  fallBack: { ap: 2 },                   // moving away from an enemy within control range costs this many AP, and is the activation's only move
+  fallBack: { ap: 2 },                   // moving away from an enemy within control range costs this many AP; not in an activation with a Reposition or Charge
   // The turn sequence (engine/turn.js). CP: `setup` before the battle, `first` each in turning
   // point 1, then `init` for the side with initiative and `other` for the side without.
   // A tied initiative roll-off goes to the side that didn't have initiative last time.

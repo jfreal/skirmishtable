@@ -43,7 +43,7 @@ A ruleset is a plain object (see `killteam.js`):
 | `cover {range, voidWithin}`, `obscure {fromShooter, fromTarget}` or `null` | `sightAnalysis` |
 | `orders` | Conceal/Engage tokens and the "concealed in cover" verdict |
 | `vantage {accurate: [h1, h2]}` or `null` | `judgeShot`: a Vantage Point shooter sees past light cover on a Conceal target, and gets Accurate 1 / 2 against an Engage target in cover at least `h1` / `h2` below |
-| `fallBack {ap}` (optional) | `ui/input.js`: a move that starts in an enemy's control range is a Fall Back, costs `ap` and is the activation's only move |
+| `fallBack {ap}` (optional) | `ui/input.js`: a move that starts in an enemy's control range is a Fall Back: it costs `ap`, can't end in control range and can't share an activation with the main move or a charge |
 | `turn {points, cp, counteract}` (optional) | `engine/turn.js` and the turn bar: the number of turning points, CP per Strategy phase, the counteract's AP and move cap. Without it the tray only counts turning points and gives 1CP each |
 | `killOp {grades, min, max, bonus}` (optional) | `killThresholds` / `killGrade`, the score sheet's Kill Op line and the End TP log line |
 

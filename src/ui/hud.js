@@ -63,7 +63,7 @@ function side(s) {
 const enemyStart = s => OPS.filter(o => o.team !== s).length;
 const grade = s => killGrade(kills(s), enemyStart(s), RULES.killOp);
 const killScored = s => opsState.score[s].reduce((a, r) => a + r[2], 0);
-let oldRoll = { tp: 0, sig: "" };
+let oldRoll = { tp: 0, n: [0, 0] };
 function turnBar() {
   const st = turnNow();
   if (!st) return "";
@@ -71,11 +71,12 @@ function turnBar() {
   const wrap = (go, html) => `<div class="hturn${go === 0 || go === 1 ? " go" + go : ""}">${html}</div>`;
   if (st.phase === "strategy") {
     // a die in each dice box is the roll-off: say who it gives the choice to
-    // (dice that were already lying there when this turning point began are an old roll)
-    const a = diceTrays[0].dice, b = diceTrays[1].dice, sig = a.join() + "|" + b.join();
-    if (oldRoll.tp !== tray.tp) oldRoll = { tp: tray.tp, sig };
+    // (dice already lying there when this turning point began are an old roll: each tray
+    // counts its rolls, so the same faces rolled again are still a new roll)
+    const a = diceTrays[0].dice, b = diceTrays[1].dice, n = diceTrays.map(t => t.n | 0);
+    if (oldRoll.tp !== tray.tp) oldRoll = { tp: tray.tp, n };
     let roll = "";
-    if (a.length === 1 && b.length === 1 && sig !== oldRoll.sig) {
+    if (a.length === 1 && b.length === 1 && n[0] !== oldRoll.n[0] && n[1] !== oldRoll.n[1]) {
       const w = rollOffWinner(a[0], b[0], tray.prev);
       roll = `<span class="htroll">${a[0]} v ${b[0]}: ` + (w === null ? "a tie, roll again"
         : `${nm(w)} decides${a[0] === b[0] ? " (a tie goes to the side without initiative last time)" : ""}`) + `</span>`;
@@ -106,7 +107,7 @@ function turnClick(b) {
   const k = b.dataset.turn, op = b.dataset.oid ? OPS.find(o => o.id === b.dataset.oid) : null;
   if (k === "init") setInitiative(+b.dataset.s);
   else if (k === "reinit") clearInitiative();
-  else if (k === "roll" && !online() && mayPlay()) { oldRoll.sig = ""; for (const s of [0, 1]) setRoll([1 + Math.floor(Math.random() * 6)], s, "initiative"); renderAll(); }
+  else if (k === "roll" && !online() && mayPlay()) { for (const s of [0, 1]) setRoll([1 + Math.floor(Math.random() * 6)], s, "initiative"); renderAll(); }
   else if (k === "end" && op) endActivation(op);
   else if (k === "ctr" && op) startCounteract(op);
   else if (k === "ctrdone" && op) endCounteract(op);

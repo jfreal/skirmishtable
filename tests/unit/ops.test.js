@@ -23,8 +23,9 @@ describe('TTS_OPS', () => {
 
 describe('cleanDice', () => {
   it('keeps real dice and a sane target, drops the rest', () => {
-    const d = cleanDice({ who: 1, label: 'B1 <b>shoots</b>', hit: 9, dice: [6, 7, 0, 3, 'x', 1], rerolled: [0, 9] });
-    expect(d).toEqual({ who: 1, label: 'B1 bshoots/b', hit: 3, dice: [6, 3, 1], rerolled: [0] });
+    const d = cleanDice({ who: 1, label: 'B1 <b>shoots</b>', hit: 9, dice: [6, 7, 0, 3, 'x', 1], rerolled: [0, 9], n: 4 });
+    expect(d).toEqual({ who: 1, label: 'B1 bshoots/b', hit: 3, dice: [6, 3, 1], rerolled: [0], n: 4 });
+    expect(cleanDice({ n: -2 }).n).toBe(0);   // the roll count: a whole number from 0
   });
   it('keeps a tray per side, each owned by its index', () => {
     const t = cleanDiceTrays([{ who: 1, hit: 4, dice: [2, 6] }, { who: 0, dice: [5] }, { dice: [1] }]);

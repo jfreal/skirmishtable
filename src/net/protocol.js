@@ -68,7 +68,8 @@ export function updateProblem(prev, next, seat) {
   }
   return null;
 }
-// The dice tray: up to 20 dice of 1–6, a target of 2–6, re-rolled indexes within range.
+// The dice tray: up to 20 dice of 1–6, a target of 2–6, re-rolled indexes within range, and
+// the count of its rolls.
 export function cleanDice(d) {
   const dice = Array.isArray(d && d.dice) ? d.dice.filter(v => Number.isInteger(v) && v >= 1 && v <= 6).slice(0, 20) : [];
   return {
@@ -77,6 +78,7 @@ export function cleanDice(d) {
     hit: d && Number.isInteger(d.hit) && d.hit >= 2 && d.hit <= 6 ? d.hit : 3,
     dice,
     rerolled: Array.isArray(d && d.rerolled) ? d.rerolled.filter(i => Number.isInteger(i) && i >= 0 && i < dice.length).slice(0, 20) : [],
+    n: d && Number.isInteger(d.n) && d.n >= 0 ? d.n % 1e6 : 0,
   };
 }
 // Both sides' dice trays. An old single tray (links from before there were two) lands in

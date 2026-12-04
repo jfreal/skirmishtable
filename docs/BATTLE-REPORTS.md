@@ -95,9 +95,10 @@ Listed by how often they came up.
 | Datacards, and a once-per-game tracker | Cards load from their source by link; no tracker |
 | Hatches, breach points, teleporters | Not yet |
 
-The app tracks and prompts. It does not enforce: in every report the players agreed
-take-backs and edge cases between themselves, and a tool that blocked them would be worse
-than TTS.
+The app tracks and prompts the turn sequence. It does not enforce it: in every report the
+players agreed take-backs and edge cases between themselves, and a tool that blocked them
+would be worse than TTS. Moves are different. The app does check those: the distance, where
+a base fits, a Charge ending in control range, a Fall Back ending out of it and its AP cost.
 
 ## The reports
 

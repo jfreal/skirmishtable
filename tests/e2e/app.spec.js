@@ -389,3 +389,29 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   await bar.locator('[data-turn="init"][data-s="0"]').click();
   expect((await t()).cp).toEqual([4, 5]);
 });
+
+test('a Fall Back needs 2AP and no Reposition or Charge before it; Other action needs an AP', async ({ page }) => {
+  await to2D(page);
+  await place(page, 'A2', 10.71, 7.48);
+  // an enemy in base contact: A2 starts within its control range
+  await kz(page, () => {
+    const b = skirmishtable.world.OPS.find(o => o.id === 'B1'); Object.assign(b, { x: 10.71, y: 9.0, alive: true });
+    skirmishtable.renderAll();
+  });
+  const set = (ap, used) => kz(page, ([ap, used]) => { const o = skirmishtable.world.OPS.find(o => o.id === 'A2'); Object.assign(o, { x: 10.71, y: 7.48, ap, used }); skirmishtable.renderAll(); }, [ap, used]);
+  const a2 = () => kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'A2'); return [+o.x.toFixed(2), +o.y.toFixed(2), o.ap, o.used]; });
+  await set(1, []);
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);
+  expect(await a2()).toEqual([10.71, 7.48, 1, []]);                       // 1AP: refused
+  await set(2, ['charge']);
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);
+  expect(await a2()).toEqual([10.71, 7.48, 2, ['charge']]);               // not after a Charge
+  await set(2, []);
+  await kz(page, () => { skirmishtable.state.moveType = 'charge'; });
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);                           // Charge picked: still a Fall Back
+  expect(await a2()).toEqual([12.05, 4.25, 0, ['reposition', 'fallback']]);
+  await expect(page.locator('#log p').first()).toContainText('falls back');
+  // no AP left: Other action is off
+  await kz(page, () => { skirmishtable.state.sel = skirmishtable.world.OPS.find(o => o.id === 'A2'); skirmishtable.renderAll(); });
+  await expect(page.locator('#otheract')).toBeDisabled();
+});

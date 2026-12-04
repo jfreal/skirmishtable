@@ -187,7 +187,7 @@ export function renderCard() {
     </div>
     <div class="btnrow">
       ${RULES.orders ? `<button id="ordbtn">${state.sel.order === "conceal" ? "◖ Conceal" : "▲ Engage"}</button>` : ""}
-      <button id="otheract" title="Any 1AP action the app doesn't play out: pick up or place a marker, a mission action, a unique action. It only counts the AP.">Other action 1AP</button>
+      <button id="otheract" title="Any 1AP action the app doesn't play out: pick up or place a marker, a mission action, a unique action. It only counts the AP."${state.sel.ap < 1 ? " disabled" : ""}>Other action 1AP</button>
       <button id="endact">${tray.ctr === state.sel.id ? "End counteract" : "End activation"}</button>
     </div>
     <div class="weapons">${state.sel.weapons.map(k => {
@@ -391,7 +391,7 @@ export function afterAction(op) {
 }
 // A 1AP action the app only counts (markers, mission and unique actions).
 export function otherAction(op) {
-  if (!op || !op.alive || !mayControl(op)) return;
+  if (!op || !op.alive || op.ap < 1 || !mayControl(op)) return;
   snapshot();
   op.ap -= 1; op.used.push("action");
   logLine(`<b>${op.name}</b> takes an action (1AP, ${Math.max(0, op.ap)} left).`);
