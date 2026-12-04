@@ -417,6 +417,25 @@ test('the tape measure on the 2D map: legs round a corner, then base edge to bas
   await expect(page.locator('#rulerbtn')).not.toHaveClass(/active/);
 });
 
+test('the tape measure on the 2D map: a Shift-click onto an upper floor shows the height and leaves no stale end', async ({ page }) => {
+  await to2D(page);
+  await page.locator('#rulerbtn').click();
+  const a = await toScreen(page, 9, 17.55), b = await toScreen(page, 11.15, 17.55);
+  await page.mouse.click(a.x, a.y);
+  await page.mouse.move(b.x, b.y);                                            // the live end, on the ground
+  expect(await kz(page, () => skirmishtable.state.tape.cur.z)).toBe(0);
+  await page.keyboard.down('Shift');                                          // the corner goes on the floor above,
+  await page.mouse.down(); await page.mouse.up();                             // with no pointer move in between
+  await page.keyboard.up('Shift');
+  expect(await kz(page, () => { const t = skirmishtable.state.tape; return [t.pts.length, t.pts[1][2], t.cur]; })).toEqual([2, 3, null]);
+  // one leg that changes height: the walk and the height as two numbers, beside the total
+  const labels = () => page.locator('#board g[data-tape] text').allTextContents();
+  expect((await labels()).some(t => /^\d\.\d″ \+ 3\.0″ up$/.test(t))).toBe(true);
+  await page.keyboard.press('Enter');                                         // finishes on the floor, not back down
+  expect(await kz(page, () => { const t = skirmishtable.state.tape; return [t.done, t.pts.length, t.pts[1][2]]; })).toEqual([true, 2, 3]);
+  expect((await labels()).some(t => t.includes('down'))).toBe(false);
+});
+
 test('the tape measure works on the 3D table too', async ({ page }) => {
   await place(page, 'A2', 10, 12);
   await place(page, 'B1', 17, 12);
