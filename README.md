@@ -87,8 +87,28 @@ objective markers, each placed with its full TTS position, rotation, scale and t
 shadows. Select an operative and the table shades everything it **can't see**, the same
 visibility as the 2D map, and rings each enemy it can see (faintly if that enemy is in cover);
 click an enemy to draw its sight cone (dark where terrain blocks it) and the terrain giving cover. Gallowdark walls are TTS
-asset bundles too but aren't packed yet; those maps use simple walls. The **2D map** keeps the
-ruler. Without WebGL or the three.js CDN the page falls back to the 2D map.
+asset bundles too but aren't packed yet; those maps use simple walls. Without WebGL or the
+three.js CDN the page falls back to the 2D map.
+
+### Measuring by hand
+
+**Measure** is a tape measure, on the 3D table and the 2D map alike. Click a start, then click
+each corner: the tape shows every leg and the total. Double-click or Enter finishes it,
+Backspace takes the last corner off, Esc leaves. Online, the other player sees your tape as you
+pull it, in your side's colour.
+
+- Start on an operative and its base walks the tape: a ghost base shows where it would stand.
+- End on an operative and the tape measures to the edge of that base (edge to edge when it also
+  started on one). Between floors that is the straight line in 3D, like every other range here.
+- Numbers show one decimal and round up, so "3.0″" always means within 3″. Clicked points snap
+  to a 0.1″ grid, so the number doesn't shake with your hand.
+- A corner on another floor counts the walk plus the height, shown as two numbers
+  ("3.0″ + 2.5″ up"). The rules don't price it: that is your call.
+
+**Place … here** (shown when a finished tape started on your own operative) puts that operative
+where the tape ends. It checks only that the base physically fits. No route, no move allowance,
+no AP, no action marked as used: it is for the calls the two of you make at the table, and the
+log says "placed by hand" with the distance so both players see it. Undo takes it back.
 
 ## Project layout
 
@@ -104,9 +124,10 @@ src/
     grid.js             0.1" terrain grid, scanned-piece composition, clearance map
     movement.js         climbing, route search, whole-inch increments
     sight.js            line of sight, cover, obscuring, shadow polygon
+    measure.js          the tape measure's arithmetic: legs, base edges, the ghost base
     geometry.js, dice.js
   import/tts.js         Tabletop Simulator importers (BSON, Volkus bags, Gallowdark)
-  ui/                   SVG board, side panels, pointer input, map picker
+  ui/                   SVG board, side panels, pointer input, map picker, the tape measure (tape.js)
   view3d/table3d.js     3D table: rendering, picking, the move preview
   data/                 map data; fine-pieces.js and volkus-layouts.js are generated
 tests/unit/             Vitest: maps, movement, sight, rulesets, importers (Node, no browser)
@@ -294,7 +315,9 @@ offers **Load from Steam**. `npm run build` makes a normal standalone page for a
 - Vantage on fire steps; line of sight from an upper floor over the walls below it.
 - Rulesets: silhouette/model heights for true 3D line of sight (Infinity), zones of control,
   reactive orders, other activation systems; per-ruleset profiles and weapons.
-- The ruler on the 3D table; true 3D line of sight against the models (Infinity silhouettes).
+- True 3D line of sight against the models (Infinity silhouettes).
+- Measuring: a range ring at a chosen distance; height legs priced by the ruleset; showing the
+  other player the planner's live drag preview.
 - Pack the Gallowdark wall bundles too.
 - Operatives as obstacles in routing (enemy control range, friendly bases).
 - A rules toggle for walk-over sub-1" clutter, and per-killzone terrain traits.
