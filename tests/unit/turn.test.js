@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, rollOffWinner, startCP, tray, turnStatus } from '../../src/engine/turn.js';
+import killteam from '../../src/rules/killteam.js';
+import { cleanTray } from '../../src/net/protocol.js';
+
+const T = killteam.turn, K = killteam.killOp;
+const op = (id, ready = true, order = "engage", alive = true) => ({ id, team: id[0] === "A" ? 0 : 1, ready, order, alive, move: 6, wounds: 10, maxW: 10 });
+
+describe('initiative and CP', () => {
+  it('the higher die decides; a tie goes to the side without initiative last time', () => {
+    expect(rollOffWinner(5, 3)).toBe(0);
+    expect(rollOffWinner(2, 6, 1)).toBe(1);
+    expect(rollOffWinner(4, 4, 0)).toBe(1);
+    expect(rollOffWinner(4, 4, 1)).toBe(0);
+    expect(rollOffWinner(4, 4, null)).toBe(null);   // nobody had it yet: roll again
+  });
+  it('3CP each before the first activation, then 1 with initiative and 2 without', () => {
+    expect(startCP(T)).toBe(3);
+    expect(startCP(undefined)).toBe(3);
+    expect(cpGain(1, 0, T)).toEqual([1, 1]);
+    expect(cpGain(2, 0, T)).toEqual([1, 2]);
+    expect(cpGain(4, 1, T)).toEqual([2, 1]);
+  });
+});
+
+describe('whose go it is', () => {
+  it('starts in the Strategy phase until initiative is decided', () => {
+    const ops = [op("A1"), op("B1")];
+    expect(turnStatus(ops, freshTray()).phase).toBe("strategy");
+    expect(turnStatus(ops, { ...freshTray(), init: 1 })).toMatchObject({ phase: "firefight", kind: "activate", side: 1, left: [1, 1] });
+  });
+  it('alternates while both sides have ready operatives', () => {
+    const ops = [op("A1"), op("A2"), op("B1"), op("B2")];
+    expect(turnStatus(ops, { ...freshTray(), init: 0, turn: 1 })).toMatchObject({ kind: "activate", side: 1 });
+    expect(readyOps(ops, 0).length).toBe(2);
+  });
+  it('a side with nobody ready may counteract with an expended Engage operative, once each', () => {
+    const ops = [op("A1", false), op("A2", false, "conceal"), op("B1"), op("B2", false)];
+    const t = { ...freshTray(), init: 0, turn: 0 };
+    const st = turnStatus(ops, t);
+    expect(st).toMatchObject({ kind: "counteract", side: 0 });
+    expect(st.can.map(o => o.id)).toEqual(["A1"]);       // A2 is on Conceal
+    expect(counteractors(ops, { ...t, ca: ["A1"] }, 0)).toEqual([]);
+    // nobody left to counteract with: the other side just carries on
+    expect(turnStatus(ops, { ...t, ca: ["A1"] })).toMatchObject({ kind: "activate", side: 1 });
+    // a ruleset without orders doesn't ask for Engage
+    expect(counteractors(ops, t, 0, false).map(o => o.id)).toEqual(["A1", "A2"]);
+  });
+  it('no counteract while the side still has someone ready, or once the enemy has nobody ready', () => {
+    expect(counteractors([op("A1"), op("A2", false), op("B1")], freshTray(), 0)).toEqual([]);
+    expect(counteractors([op("A1", false), op("B1", false)], freshTray(), 0)).toEqual([]);
+  });
+  it('shows the operative that is counteracting, then the end of the turning point', () => {
+    const ops = [op("A1", false), op("B1")];
+    expect(turnStatus(ops, { ...freshTray(), init: 0, turn: 0, ca: ["A1"], ctr: "A1" })).toMatchObject({ kind: "counteracting", side: 0, op: ops[0] });
+    ops[1].ready = false;
+    expect(turnStatus(ops, { ...freshTray(), init: 0, turn: 0 }).phase).toBe("end");
+  });
+  it('incapacitated operatives count for nothing', () => {
+    const ops = [op("A1", true, "engage", false), op("A2", false), op("B1")];
+    expect(turnStatus(ops, { ...freshTray(), init: 0, turn: 0 })).toMatchObject({ kind: "counteract", side: 0 });
+  });
+  it('a counteracting operative moves 2″ at most, by any move', () => {
+    const a = op("A1", false);
+    expect(killteam.moves.primary.allow(a)).toBe(6);
+    tray.ctr = "A1";
+    try {
+      expect(killteam.moves.primary.allow(a)).toBe(2);
+      expect(killteam.moves.secondary.allow(a)).toBe(2);
+      expect(killteam.moves.charge.allow(a)).toBe(2);
+      expect(killteam.moves.charge.allow(op("A2"))).toBe(8);
+      expect(counterCap(a, 1, 2)).toBe(1);
+    } finally { tray.ctr = null; }
+  });
+});
+
+describe('the Kill Op', () => {
+  it('grades by the share of the enemy team that is down', () => {
+    expect(killThresholds(5, K)).toEqual([1, 2, 3, 4, 5]);
+    expect(killThresholds(6, K)).toEqual([1, 2, 4, 5, 6]);
+    expect(killThresholds(8, K)).toEqual([2, 3, 5, 6, 8]);
+    expect(killThresholds(10, K)).toEqual([2, 4, 6, 8, 10]);
+    expect(killThresholds(14, K)).toEqual([3, 6, 8, 11, 14]);
+  });
+  it('small and huge teams count as 5 and 14', () => {
+    expect(killThresholds(3, K)).toEqual(killThresholds(5, K));
+    expect(killThresholds(20, K)).toEqual(killThresholds(14, K));
+  });
+  it('counts the grades reached', () => {
+    expect(killGrade(0, 8, K)).toBe(0);
+    expect(killGrade(1, 8, K)).toBe(0);
+    expect(killGrade(2, 8, K)).toBe(1);
+    expect(killGrade(3, 8, K)).toBe(2);
+    expect(killGrade(8, 8, K)).toBe(5);
+    expect(killGrade(6, 6, K)).toBe(5);
+  });
+});
+
+describe('the tray from another browser', () => {
+  const d = freshTray();
+  it('keeps the turn sequence in its known shapes', () => {
+    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2", "A1"], ctr: "B2" }, d))
+      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2"], ctr: "B2" });
+  });
+  it('drops junk', () => {
+    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 7, prev: "x", turn: "A", ca: ["<b>", 3, "Z9"], ctr: {} }, d))
+      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: null, prev: null, turn: null, ca: [], ctr: null });
+    expect(cleanTray({ tp: 3, cp: [0, 0], vp: [0, 0] }, d)).toMatchObject({ init: null, turn: null, ca: [], ctr: null });   // a game from before the tracker
+  });
+});

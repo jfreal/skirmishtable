@@ -19,7 +19,7 @@ function midGame(key = "v1") {
   });
   ops[2].wounds = 3; ops[7].wounds = 0; ops[7].alive = false; ops[4].weapon = ops[4].weapons[1] || ops[4].weapon;
   return { rules: "killteam", map: key, mapName: world.MAP.name, ops,
-    tray: { tp: 3, cp: [1, 4], vp: [5, 7] },
+    tray: { tp: 3, cp: [1, 4], vp: [5, 7], init: 1, prev: 0, turn: 0, ca: ["A2"], ctr: null },
     minis: [{ team: "kasrkin", picks: { A1: 2, A2: 0, A3: 5 } }, { team: null, picks: {} }],
     dice: [{ who: 0, label: "", hit: 3, dice: [], rerolled: [] },
            { who: 1, label: "Shoot: Sarn at Vekk", hit: 4, dice: [1, 3, 4, 6, 6], rerolled: [1] }],

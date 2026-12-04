@@ -111,7 +111,7 @@ export function cleanNotes(list) {
 
 /* ---------- cleaning incoming data ---------- */
 const num = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
-const ACTS = ["reposition", "dash", "charge", "shoot", "fight"];
+const ACTS = ["reposition", "dash", "charge", "shoot", "fight", "fallback", "action"];
 // Operatives from another browser: only the fields that change in play are taken, and
 // only in their known shapes; names, stats and weapons come from this browser's roster.
 // The incoming list says who is on the table: an operative this browser doesn't have yet
@@ -148,7 +148,11 @@ export function cleanOps(incoming, local) {
 export function cleanTray(t, d) {
   if (!t || typeof t !== "object") return d;
   const pair = (p, q) => Array.isArray(p) ? [num(p[0], q[0]), num(p[1], q[1])] : q;
-  return { tp: num(t.tp, d.tp), cp: pair(t.cp, d.cp), vp: pair(t.vp, d.vp) };
+  // the turn sequence (engine/turn.js): who has initiative, whose go it is, who has counteracted
+  const seat = v => v === 0 || v === 1 ? v : null;
+  const ca = Array.isArray(t.ca) ? [...new Set(t.ca.filter(id => opTeam(id) !== null))].slice(0, 2 * MAX_SIDE) : [];
+  return { tp: num(t.tp, d.tp), cp: pair(t.cp, d.cp), vp: pair(t.vp, d.vp),
+           init: seat(t.init), prev: seat(t.prev), turn: seat(t.turn), ca, ctr: opTeam(t.ctr) !== null ? t.ctr : null };
 }
 export function cleanMinis(sides, teamIds) {
   return [0, 1].map(i => {
