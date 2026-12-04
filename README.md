@@ -238,6 +238,12 @@ Taken from how players run Kill Team in Tabletop Simulator:
   each side's dice in its own box. Sounds are made in the browser, no files.
 - **Wounds**: a counter over each model (3D) and under each token (2D), green → amber when
   injured → red; −1 W / +1 W on the operative card logs "[12/15] Name took damage".
+- **Weapon rules**: Shoot and Fight know the rules that change the dice: Accurate, Balanced,
+  Ceaseless, Relentless, Lethal, Severe, Punishing, Rending, Piercing, Piercing Crits, Saturate,
+  Devastating and (in a fight) Shock. A weapon's `rules` in `src/config.js` are short strings
+  like `"Lethal 5+"`; the log names each rule that changed a roll. Rules about ranges, targets
+  and limits are shown on the card and left to the players. A fight still has both sides
+  strike every time; nobody blocks.
 - **Range rings** round the selected operative: control range (white) and 2″ (red), measured
   from the base edge.
 - **Ops & score** panel: the season (Approved Ops 2025 / 2024), the Crit Op (pick or draw),
