@@ -59,8 +59,7 @@ export function requestRender(shadows = false) {
 // The charge-path markers (threatGhost) ride the same loop, and so do the miniatures'
 // idle motion (idle.js), which alone draws at most ~30 frames a second.
 let animating = false, idling = false, animLoop = false, pathAnims = [], lastFrame = 0;
-let tapeFrame = 0;          // a pending redraw of the tape's live end
-let tapeEv = null;          // the latest pointer move waiting for that redraw
+let tapeFrame = 0, tapeEv = null;   // a pending redraw of the tape's live end, and the last pointer event for it
 const looping = () => animating || idling || pathAnims.length > 0;
 function setAnimating(on, idle = idling) {
   animating = on; idling = idle;
@@ -678,9 +677,9 @@ function init3D() {
   box.addEventListener("pointermove", ev => {
     if (state.mode === "ruler") {          // the tape's live end follows the pointer, once a frame
       renderer.domElement.style.cursor = "crosshair";
-      if (!state.tape || state.tape.done) return;
-      tapeEv = ev;                         // the newest move wins, so the end stops where the pointer did
-      if (!tapeFrame) tapeFrame = requestAnimationFrame(() => { tapeFrame = 0; tapeMove(tapePoint(tapeEv)); });
+      tapeEv = ev;                         // the frame draws the newest position, not the first one in it
+      if (!state.tape || state.tape.done || tapeFrame) return;
+      tapeFrame = requestAnimationFrame(() => { tapeFrame = 0; tapeMove(tapePoint(tapeEv)); });
       return;
     }
     if (!state.drag) renderer.domElement.style.cursor = tokenAt(ev) ? "grab" : "";

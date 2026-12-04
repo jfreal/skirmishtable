@@ -286,7 +286,8 @@ export function wireInput() {
     // the tape measure: Enter finishes it, Backspace takes the last corner off
     const typing = ev.target && (ev.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName));
     if (state.mode !== "ruler" || typing || (ev.key !== "Enter" && ev.key !== "Backspace")) return;
-    if (ev.key === "Enter" && (!state.tape || state.tape.done)) return;   // nothing to finish: Enter presses the focused button as usual
+    // with no tape being pulled, Enter has nothing to finish: leave it to the focused button (Place, Undo)
+    if (ev.key === "Enter" && (!state.tape || state.tape.done)) return;
     ev.preventDefault();                 // Enter would also press the button that has the focus
     if (ev.key === "Enter") tapeFinish(); else tapeBack();
   });
