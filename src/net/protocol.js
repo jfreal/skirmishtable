@@ -6,6 +6,7 @@
 
 import { BASE_SIZES } from "../config.js";
 import { DEFAULT_ROSTER, KINDS, MAX_SIDE, mkOp, opName } from "../engine/world.js";
+import { TAPE_MAX } from "../engine/measure.js";
 
 // room codes: no 0/O, 1/I/L, so they survive being read out loud
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -147,7 +148,7 @@ export function cleanOps(incoming, local) {
 }
 // A player's tape measure (engine/measure.js): a few points on or near the board and the
 // ids of the operatives it runs between. Null when there is no usable tape.
-const TAPE_PTS = 12;
+const TAPE_PTS = TAPE_MAX;
 export function cleanTape(t) {
   if (!t || typeof t !== "object" || !Array.isArray(t.pts)) return null;
   const xy = v => Math.max(-10, Math.min(200, v)), z = v => Math.max(0, Math.min(8, num(v, 0)));

@@ -32,7 +32,8 @@ export function tapeView(tape, opAt = () => null) {
   const pts = tape.pts.map(p => ({ x: p[0], y: p[1], z: p[2] || 0 }));
   let toId = tape.to || null;
   if (!tape.done && tape.cur) {
-    if (tape.cur.op && tape.cur.op !== tape.from) toId = tape.cur.op;
+    // an operative under the pointer that is gone (a peer's tape can name one) is just a point
+    if (tape.cur.op && tape.cur.op !== tape.from && opAt(tape.cur.op)) toId = tape.cur.op;
     else pts.push({ x: tape.cur.x, y: tape.cur.y, z: tape.cur.z || 0 });
   }
   const to = toId ? opAt(toId) || null : null;
