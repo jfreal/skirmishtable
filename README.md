@@ -240,7 +240,7 @@ Taken from how players run Kill Team in Tabletop Simulator:
   injured → red; −1 W / +1 W on the operative card logs "[12/15] Name took damage".
 - **Weapon rules**: Shoot and Fight know the rules that change the dice: Accurate, Balanced,
   Ceaseless, Relentless, Lethal, Severe, Punishing, Rending, Piercing, Piercing Crits, Saturate,
-  Devastating and (in a fight) Shock. A weapon's `rules` in `src/config.js` are short strings
+  Devastating (in a shot) and Shock (in a fight). A weapon's `rules` in `src/config.js` are short strings
   like `"Lethal 5+"`; the log names each rule that changed a roll. Rules about ranges, targets
   and limits are shown on the card and left to the players. A fight still has both sides
   strike every time; nobody blocks.

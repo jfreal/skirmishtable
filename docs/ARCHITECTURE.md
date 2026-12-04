@@ -309,7 +309,8 @@ defender's.
 A weapon's rules are strings (`rules: ["Lethal 5+", "Rending"]` in `config.js`), read by
 `wr(rules, name)`. `rollAttack` applies, in this order: Accurate (dice kept as hits, two at
 most with a Vantage Point's), one re-roll rule (Relentless, else Ceaseless, else Balanced),
-Lethal when counting crits, then Severe, or else Punishing and then Rending. `shootRoll` then
+Lethal when counting crits, then Severe, or else Punishing and then Rending (none of the three
+on an obscured shot, which keeps no crit). `shootRoll` then
 applies the obscured penalty, Piercing or Piercing Crits (fewer defence dice), Saturate (no
 cover save) and Devastating (damage per crit before the saves). `fightRoll` adds Shock. Where
 the rules give the player a choice, the engine takes the one that is best on the dice (the

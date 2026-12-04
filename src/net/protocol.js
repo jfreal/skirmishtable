@@ -68,13 +68,15 @@ export function updateProblem(prev, next, seat) {
   }
   return null;
 }
-// The dice tray: up to 20 dice of 1–6, a target of 2–6, re-rolled indexes within range.
+// The dice tray: up to 20 dice of 1–6, a target of 2–6, the value a die crits on (2–6),
+// re-rolled indexes within range.
 export function cleanDice(d) {
   const dice = Array.isArray(d && d.dice) ? d.dice.filter(v => Number.isInteger(v) && v >= 1 && v <= 6).slice(0, 20) : [];
   return {
     who: d && (d.who === 0 || d.who === 1) ? d.who : null,
     label: typeof (d && d.label) === "string" ? d.label.replace(/[<>"&]/g, "").slice(0, 80) : "",
     hit: d && Number.isInteger(d.hit) && d.hit >= 2 && d.hit <= 6 ? d.hit : 3,
+    lethal: d && Number.isInteger(d.lethal) && d.lethal >= 2 && d.lethal <= 6 ? d.lethal : 6,
     dice,
     rerolled: Array.isArray(d && d.rerolled) ? d.rerolled.filter(i => Number.isInteger(i) && i >= 0 && i < dice.length).slice(0, 20) : [],
   };

@@ -19,7 +19,7 @@ import { WPN } from '../config.js';
 //   Piercing x        the target rolls x fewer defence dice
 //   Piercing Crits x  the same, but only with a crit
 //   Saturate          the target keeps no cover save
-//   Devastating x     each crit does x damage at once, before the saves, and still counts
+//   Devastating x     in a shot, each crit does x damage at once, before the saves, and still counts
 //   Shock             in a fight, the first crit strike also throws away one of the enemy's hits (a crit if it has none)
 // Rules about ranges, targets, limits and what happens after (Blast, Heavy, Hot, Limited,
 // Range, Seek, Silent, Stun, Torrent, Brutal...) are shown on the card and left to the players.
@@ -39,10 +39,12 @@ export function wr(rules, name) {
 export const d6 = () => 1 + Math.floor(Math.random()*6);
 // n attack dice against `hit`, with the weapon's rules; `acc` = Accurate dice from elsewhere
 // (a Vantage Point). Returns the dice rolled, the crits and hits kept, the Accurate dice
-// (in `norm` already) and a note per rule that changed something.
-export function rollAttack(n, hit, rules, die = d6, acc = 0) {
+// (in `norm` already), the value a die crits on (`lethal`) and a note per rule that changed
+// something. `noCrit`: an obscured shot keeps no crit, so the rules that need or make one
+// (Severe, Punishing, Rending) don't apply.
+export function rollAttack(n, hit, rules, die = d6, acc = 0, noCrit = false) {
   const L = wr(rules, "Lethal"), lethal = L >= 2 && L <= 6 ? L : 6;
-  acc = Math.max(0, Math.min(n, 2, (acc | 0) + wr(rules, "Accurate")));
+  acc = Math.max(0, Math.min(n, 2, Math.max(0, acc | 0) + wr(rules, "Accurate")));
   const miss = v => v === 1 || (v < hit && v < lethal);
   let dice = Array.from({length: n - acc}, () => die());
   const notes = [];
@@ -66,12 +68,13 @@ export function rollAttack(n, hit, rules, die = d6, acc = 0) {
   let crit = dice.filter(v => !miss(v) && v >= lethal).length;
   let norm = dice.filter(v => !miss(v) && v < lethal).length + acc;
   let fails = dice.length - crit - (norm - acc);
-  if (wr(rules, "Severe") && !crit && norm) { norm--; crit++; notes.push("Severe: a hit becomes a crit"); }
+  if (noCrit) { /* crits are downgraded by the caller */ }
+  else if (wr(rules, "Severe") && !crit && norm) { norm--; crit++; notes.push("Severe: a hit becomes a crit"); }
   else if (crit) {
     if (wr(rules, "Punishing") && fails) { fails--; norm++; notes.push("Punishing: a miss becomes a hit"); }
     if (wr(rules, "Rending") && norm) { norm--; crit++; notes.push("Rending: a hit becomes a crit"); }
   }
-  return {dice, crit, norm, acc, notes};
+  return {dice, crit, norm, acc, lethal, notes};
 }
 // The target's saves: n defence dice, one of them kept unrolled as a normal save in cover.
 export function rollDefence(save, cover, die = d6, n = 3) {
@@ -94,7 +97,7 @@ export function shootRoll(what, a, b, die = d6) {
   if (!w || w.type !== "R" || !a.weapons.includes(what.w)) return null;
   const hit = effHit(a, w);
   // Accurate (the weapon's, and a Vantage Point's in `what.acc`): dice kept as hits unrolled
-  const atk = rollAttack(w.atk, hit, w.rules, die, what.acc | 0);
+  const atk = rollAttack(w.atk, hit, w.rules, die, what.acc | 0, !!what.obsc);
   let aCrit = atk.crit, aNorm = atk.norm;
   const notes = [...atk.notes];
   if (what.obsc) { // crits become normal, then discard one success
@@ -149,8 +152,9 @@ export function fightRoll(what, a, b, die = d6) {
         if (p.shock) {   // Shock: the first crit strike also throws away one of the enemy's successes
           p.shock = 0;
           const q = pools[(i + 1) % 2];
+          const had = q.norm + q.crit;
           if (q.norm > 0) q.norm--; else if (q.crit > 0) q.crit--;
-          notes.push(`${p.who}: Shock`);
+          if (had) notes.push(`${p.who}: Shock`);   // a note only when a success was thrown away
         }
       } else { p.norm--; dmg = p.w.dmgN; }
       p.foe.wounds = Math.max(0, p.foe.wounds - dmg);

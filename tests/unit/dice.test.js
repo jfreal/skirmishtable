@@ -36,6 +36,9 @@ describe("attack dice", () => {
     expect(atk(4, 3, ["Ceaseless"], [2, 1, 2, 6, 4, 1])).toEqual([[4, 1, 1, 6], 1, 1]);   // both 2s, not the 1
     expect(atk(4, 3, ["Relentless"], [2, 1, 4, 6, 1, 5])).toEqual([[1, 5, 4, 6], 1, 2]);  // every miss, and a new miss stays
   });
+  it("a Vantage Point's Accurate below zero doesn't take the weapon's away", () => {
+    expect(rollAttack(4, 3, ["Accurate 1"], seq([2, 2, 2]), -1).norm).toBe(1);
+  });
   it("Severe, Punishing and Rending change what is kept", () => {
     expect(atk(4, 3, ["Severe"], [3, 4, 2, 2])).toEqual([[3, 4, 2, 2], 1, 1]);            // no crit: a hit becomes one
     expect(atk(4, 3, ["Severe"], [6, 4, 2, 2])).toEqual([[6, 4, 2, 2], 1, 1]);            // a crit already: nothing
@@ -91,6 +94,8 @@ describe("a shot with weapon rules", () => {
     expect(shoot(["Devastating 2"], [6, 2, 2, 2, 6, 2, 2])).toEqual([4, 3, 2, 7]);   // saved, but 2 got through at once
     expect(shoot(["Devastating 2"], [6, 2, 2, 2, 2, 2, 2])).toEqual([4, 3, 6, 7]);
     expect(shoot(["Devastating 2"], [6, 2, 2, 2, 2, 2, 2], { obsc: true })).toEqual([4, 3, 0, 7]);   // obscured: no crit left
+    // obscured keeps no crit, so Punishing finds none: 6 4 2 2 is two successes, one discarded
+    expect(shoot(["Punishing", "Rending"], [6, 4, 2, 2, 2, 2, 2], { obsc: true })).toEqual([4, 3, 3, 7]);
   });
   it("Accurate on the weapon adds to a Vantage Point's", () => {
     expect(shoot(["Accurate 1"], [2, 2, 2, 2, 2, 2])).toEqual([3, 3, 3, 6]);
@@ -110,6 +115,8 @@ describe("a fight with weapon rules", () => {
     WPN.knife.rules = ["Shock"];
     r = fightRoll({ wa: "knife", wb: "knife" }, a, b, seq(dice));
     expect([r.a.wounds, r.b.wounds, r.notes]).toEqual([9, 6, ["Tir: Shock"]]);   // B's hit is gone before it strikes
+    r = fightRoll({ wa: "knife", wb: "knife" }, a, b, seq([6, 2, 2, 2, 2, 2]));
+    expect(r.notes).toEqual([]);   // B had nothing to throw away: no note
   });
   it("Lethal and the re-rolls work in a fight too", () => {
     const a = mkOp("A1", 0, "Tir", "trooper", 2, 2), b = mkOp("B1", 1, "Sarn", "trooper", 3, 2);

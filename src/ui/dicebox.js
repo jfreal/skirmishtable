@@ -15,7 +15,7 @@
  */
 import { fairNote, rollFor } from '../net/roll.js';
 import { TEAMNAME } from '../config.js';
-import { clearDice, diceTrays, mayRoll, onDiceRender, rerollDice, setHit, setRoll, tally, wasRerolled } from './dicetray.js';
+import { clearDice, diceTrays, dieResult, mayRoll, onDiceRender, rerollDice, setHit, setRoll, tally, wasRerolled } from './dicetray.js';
 import { undoStack } from './panels.js';
 import { atRest, handOffsets, shaker, slotSpots, speed, stepDice } from './dicephys.js';
 
@@ -124,7 +124,7 @@ function makeBox(side, dock) {
     return d;
   }
   function removeDie(d) { d.el.remove(); dice.splice(dice.indexOf(d), 1); }
-  function result(v) { return v === 6 ? "crit" : v === 1 || v < tray().hit ? "miss" : "hit"; }
+  function result(v) { return dieResult(v, tray().hit, tray().lethal); }
   const spent = d => d.idx != null && wasRerolled(side, d.idx);   // used its one re-roll
   function draw(d) {
     const lift = d.mode === "held" ? 1.15 : 1, c = d.el.classList;
@@ -383,7 +383,7 @@ function makeBox(side, dock) {
     bar.querySelector(".dmhit").value = String(t.hit);
     bar.querySelector(".dmsound").textContent = sound ? "Sound on" : "Sound off";
     slotEls.forEach((e, i) => { e.className = "dmslot " + result(i + 1); });
-    const c = tally(t.dice, t.hit);
+    const c = tally(t.dice, t.hit, t.lethal);
     sum.innerHTML = t.dice.length
       ? `${t.label ? t.label + " · " : ""}<b>${c.crit}</b> crit · <b>${c.norm}</b> hit · ${t.dice.length - c.crit - c.norm} miss` +
         (t.rerolled.length ? ` · ${t.rerolled.length} re-rolled` : "")

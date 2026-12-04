@@ -77,6 +77,13 @@ describe('the tray takes thrown dice', () => {
     globalThis.document = { getElementById: id => id === 'log' ? log : null, createElement: () => ({}) };
     tray = await import('../../src/ui/dicetray.js');
   });
+  it('counts a Shoot or Fight roll as the engine did: a Lethal weapon crits below 6', () => {
+    tray.showRoll([5, 5, 4, 2], 3, 0, 'fights', 5);
+    expect(tray.tally(tray.diceTrays[0].dice, tray.diceTrays[0].hit, tray.diceTrays[0].lethal)).toEqual({ crit: 2, norm: 1 });
+    expect(tray.dieResult(5, 6, 5)).toBe('crit');   // injured, hits on 6: a Lethal 5 still crits
+    tray.setRoll([5, 5], 0);                        // a roll by hand crits on 6 again
+    expect(tray.diceTrays[0].lethal).toBe(6);
+  });
   it('keeps the faces the box decided, and re-rolls only the dice thrown again', () => {
     tray.setRoll([6, 2, 4, 1], 0);
     expect(tray.diceTrays[0].dice).toEqual([6, 2, 4, 1]);

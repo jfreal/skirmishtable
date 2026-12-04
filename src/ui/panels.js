@@ -75,7 +75,7 @@ function doShoot() {
     }
     snapshot();
     const r = shootRoll(what, a, b, die);
-    showRoll(r.atk.dice, r.hit, a.team, `${a.name} shoots`);
+    showRoll(r.atk.dice, r.hit, a.team, `${a.name} shoots`, r.atk.lethal);
     showRoll(r.dfn.dice, b.save, b.team, `${b.name} saves${r.dfn.cover ? " (+cover)" : ""}`);
     b.wounds = Math.max(0, b.wounds - r.dmg);
     a.ap -= 1; a.used.push("shoot");
@@ -110,8 +110,8 @@ function doFight() {
     }
     snapshot();
     const r = fightRoll(what, a, b, die);
-    showRoll(r.ra.dice, r.hitA, a.team, `${a.name} fights`);
-    showRoll(r.rb.dice, r.hitB, b.team, `${b.name} fights back`);
+    showRoll(r.ra.dice, r.hitA, a.team, `${a.name} fights`, r.ra.lethal);
+    showRoll(r.rb.dice, r.hitB, b.team, `${b.name} fights back`, r.rb.lethal);
     Object.assign(a, r.a); Object.assign(b, r.b);
     a.ap -= 1; a.used.push("fight");
     let line = `<b>${a.name}</b> fights <b>${b.name}</b> — ` +
