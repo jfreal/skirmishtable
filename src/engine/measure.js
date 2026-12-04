@@ -30,6 +30,9 @@ export function tapeView(tape, opAt = () => null) {
   if (!tape || !Array.isArray(tape.pts) || !tape.pts.length) return null;
   const from = tape.from ? opAt(tape.from) || null : null;
   const pts = tape.pts.map(p => ({ x: p[0], y: p[1], z: p[2] || 0 }));
+  // the walking base starts where its operative stands now (it may have moved since the
+  // first click: an Undo, or the other player's update), as the end on a base already does
+  if (from) pts[0] = { x: from.x, y: from.y, z: from.z || 0 };
   let toId = tape.to || null;
   if (!tape.done && tape.cur) {
     if (tape.cur.op && tape.cur.op !== tape.from) toId = tape.cur.op;

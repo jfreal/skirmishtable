@@ -89,3 +89,12 @@ describe("tape and bases", () => {
     expect(v.ghost).toBe(null);
   });
 });
+
+describe("a tape whose operative moved", () => {
+  it("starts where the operative stands now, not where it was first clicked", () => {
+    // clicked at (0, 2); the operative has since gone back to (2, 2) (an Undo, or a host update)
+    const v = tapeView(tape({ from: "A1", pts: [[0, 2, 0], [5, 2, 0]] }), opAt);
+    expect(v.pts[0]).toEqual({ x: 2, y: 2, z: 0 });
+    expect(v.total).toBe(3);
+  });
+});
