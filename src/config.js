@@ -18,8 +18,8 @@ export function snapBase(mm) {
 }
 
 export const WPN = {
-  srgFire:  {name:"Master firearm", type:"R", atk:4, hit:3, dmgN:3, dmgC:4, rules:[]},
-  srgBlade: {name:"Power blade",    type:"M", atk:4, hit:3, dmgN:4, dmgC:5, rules:[]},
+  srgFire:  {name:"Master firearm", type:"R", atk:4, hit:3, dmgN:3, dmgC:4, rules:["Piercing Crits 1"]},
+  srgBlade: {name:"Power blade",    type:"M", atk:4, hit:3, dmgN:4, dmgC:5, rules:["Lethal 5+"]},
   firearm:  {name:"Firearm",        type:"R", atk:4, hit:4, dmgN:3, dmgC:4, rules:[]},
   knife:    {name:"Knife",          type:"M", atk:3, hit:4, dmgN:2, dmgC:3, rules:[]},
   blades:   {name:"Heavy blades",   type:"M", atk:4, hit:4, dmgN:4, dmgC:5, rules:["Ceaseless"]},
