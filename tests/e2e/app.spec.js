@@ -359,3 +359,33 @@ test('the Miniatures panel adds and removes operatives, and undo brings one back
   expect(team.models[b7.pick].name).toBe(groups[0]);
   await expect(page.locator('#minis .minipick[data-op="B7"]')).toHaveValue(String(b7.pick));
 });
+
+test('the turn bar: initiative, whose go it is, a counteract, the next turning point', async ({ page }) => {
+  const bar = page.locator('#hudturn');
+  const t = () => kz(page, () => ({ ...skirmishtable.tray }));
+  await expect(bar).toContainText('who has initiative');
+  expect((await t()).cp).toEqual([3, 3]);
+  await bar.locator('[data-turn="init"][data-s="1"]').click();
+  await expect(bar).toContainText('to activate · 6 v 6 ready');
+  expect(await t()).toMatchObject({ init: 1, turn: 1, cp: [3, 3] });
+  // side B has nobody ready: one of its expended operatives on Engage may counteract
+  await kz(page, () => {
+    for (const o of skirmishtable.world.OPS) if (o.team === 1) { o.ready = false; o.order = o.id === 'B2' ? 'conceal' : 'engage'; }
+    skirmishtable.renderAll();
+  });
+  await expect(bar).toContainText('counteract with');
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // not B2: it is on Conceal
+  await bar.locator('[data-turn="ctr"][data-oid="B1"]').click();
+  await expect(bar).toContainText('counteracts with');
+  expect(await kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'B1'); return [o.ap, skirmishtable.rules.RULES.moves.primary.allow(o)]; })).toEqual([1, 2]);
+  await bar.locator('[data-turn="ctrdone"]').click();
+  await expect(bar).toContainText('to activate');
+  expect(await t()).toMatchObject({ turn: 0, ca: ['B1'], ctr: null });
+  // everyone expended: End TP opens the next Strategy phase; the side without initiative gains more CP
+  await kz(page, () => { for (const o of skirmishtable.world.OPS) o.ready = false; skirmishtable.renderAll(); });
+  await bar.locator('[data-turn="endtp"]').click();
+  await expect(bar).toContainText('TP 2 · Strategy phase');
+  expect(await t()).toMatchObject({ tp: 2, init: null, prev: 1, cp: [4, 4], ca: [] });
+  await bar.locator('[data-turn="init"][data-s="0"]').click();
+  expect((await t()).cp).toEqual([4, 5]);
+});

@@ -2,8 +2,10 @@
  * Map loading (UI side), the map picker, tray buttons and the TTS import button.
  */
 import { state } from '../state.js';
+import { TEAMNAME } from '../config.js';
 import { px } from '../engine/geometry.js';
 import { FEATS } from '../engine/grid.js';
+import { freshTray, killGrade, startCP } from '../engine/turn.js';
 import { BH, BW, MAP, MAPS, OPS, TERRAIN, buildWorld, rosterDefs, scatterRoster } from '../engine/world.js';
 import { convertGallowdark, convertVolkusBag, findVolkusBags, parseBSON } from '../import/tts.js';
 import { buildStatic, renderAll, renderTray } from './board.js';
@@ -32,7 +34,7 @@ export function loadMap(keyOrMap) {
   state.sel = null; state.target = null; state.lastShot = null; state.drag = null;
   undoStack.length = 0;
   restartRecording();             // a new table is a new game to record
-  Object.assign(tray, {tp:1, cp:[3,3], vp:[0,0]});
+  Object.assign(tray, freshTray(startCP(RULES.turn)));
   cancelMode();
   buildStatic();
   renderAll();
@@ -127,11 +129,24 @@ export function wireControls() {
   /* ---------- tray buttons ---------- */
   document.getElementById("endtp").onclick = () => {
     if (playOnly()) return;
+    const T = RULES.turn, last = T ? T.points : 4;
+    if (tray.tp >= last) {
+      let line = `<b>Battle ends after turning point ${last}.</b> Count your VP!`;
+      if (RULES.killOp) {   // the Kill Op's last VP goes to the higher kill grade
+        const g = [0, 1].map(s => killGrade(OPS.filter(o => o.team !== s && !o.alive).length, OPS.filter(o => o.team !== s).length, RULES.killOp));
+        line += ` Kill grades: ${TEAMNAME[0]} ${g[0]}, ${TEAMNAME[1]} ${g[1]}` +
+          (g[0] !== g[1] ? ` — ${TEAMNAME[g[0] > g[1] ? 0 : 1]} scores ${RULES.killOp.bonus} more Kill VP for the higher grade.` : " — level, no bonus.");
+      }
+      logLine(line); return;
+    }
     snapshot();
-    if (tray.tp >= 4) { logLine("<b>Battle ends after turning point 4.</b> Count your VP!"); return; }
-    tray.tp += 1; tray.cp[0] += 1; tray.cp[1] += 1;
+    const gain = T ? T.cp.init : 1;
+    tray.tp += 1; tray.cp[0] += gain; tray.cp[1] += gain;
+    Object.assign(tray, { prev: tray.init, init: null, turn: null, ca: [], ctr: null });   // a new Strategy phase
     OPS.forEach(o => { o.ready = true; o.ap = o.apl; o.used = []; });
-    logLine(`<b>Turning point ${tray.tp}.</b> All operatives readied, +1CP each (initiative player would get 1, other 2 — adjust to taste).`);
+    logLine(T
+      ? `<b>Turning point ${tray.tp}.</b> All operatives readied, +${gain}CP each. Roll off for initiative: the side without it gains ${T.cp.other - T.cp.init}CP more.`
+      : `<b>Turning point ${tray.tp}.</b> All operatives readied, +1CP each.`);
     renderAll();
   };
   document.getElementById("undo").onclick = () => { if (!playOnly() && !requestUndo()) doUndo(); };
