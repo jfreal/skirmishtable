@@ -87,6 +87,7 @@ function doShoot() {
     else if (isInjured(b)) line += " — injured";
     logLine(line + fairNote(n), r.dmg > 0);
     afterAction(a);
+    if (!b.alive) endCounteract(b, false);   // shot down in the middle of its counteract: the go passes back
     rolled(n, done);
   });
   if (why) hint(`Can't shoot yet: ${why}.`);
@@ -124,6 +125,7 @@ function doFight() {
     if (!a.alive) line += ` — <b>${a.name} down!</b>`;
     logLine(line + fairNote(n), true);
     afterAction(a);
+    for (const o of [a, b]) if (!o.alive) endCounteract(o, false);   // down in the middle of its counteract: the go passes back
     rolled(n, done);
   });
   if (why) hint(`Can't fight yet: ${why}.`);

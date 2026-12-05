@@ -374,6 +374,8 @@ after an undo, an operative going down or a player acting out of turn:
   many goes that gives it to counteract and how many of them it can use. The initiative
   buttons carry the same forecast in their tooltips, per choice of who goes first.
 - **end**: everyone is expended. The bar offers End TP, which starts the next Strategy phase.
+  The last turning point is the exception: the button reads Final score, and End TP logs the
+  end of the battle and the kill grades without starting another Strategy phase.
 
 The app tracks and prompts; it doesn't refuse an activation out of turn. Other rulesets have
 no `turn` field and no turn bar.
