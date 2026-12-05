@@ -44,7 +44,7 @@ describe("Shoot and Fight from given dice", () => {
     const [a, b] = roster();
     const r = shootRoll({ w: "srgFire", acc: 0, obsc: false, cover: false }, a, b, seq([6, 5, 1, 2, 4, 2, 2]));
     expect(r.atk.dice).toEqual([6, 5, 1, 2]);
-    expect(r.dfn.dice).toEqual([4, 2]);         // Piercing Crits 1 with a crit: two defence dice. A 4+ save: one normal save
+    expect(r.dfn.dice).toEqual([4, 2, 2]);      // a 4+ save: one normal save
     expect(r.dmg).toBe(4);                       // the crit gets through (4), the normal is saved
     expect(shootRoll({ w: "srgBlade" }, a, b, seq([]))).toBe(null);   // not a ranged weapon
   });

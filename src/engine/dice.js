@@ -7,22 +7,9 @@ import { WPN } from '../config.js';
 
 /* ---------- weapon rules ---------- */
 // A weapon's rules are short strings: a name, and for some a number ("Lethal 5+",
-// "Piercing 1", "Rending"). The ones the dice know, in our own words:
-//   Accurate x        x attack dice are kept as hits without being rolled (2 at most, with a Vantage Point's)
-//   Balanced          one missed attack die is rolled again
-//   Ceaseless         every attack die showing one missed value is rolled again
-//   Relentless        every missed attack die is rolled again
-//   Lethal x+         attack dice of x or more are crits
-//   Severe            with no crit, one hit becomes a crit (then Punishing and Rending don't apply)
-//   Punishing         with a crit, one miss becomes a hit
-//   Rending           with a crit, one hit becomes a crit
-//   Piercing x        the target rolls x fewer defence dice
-//   Piercing Crits x  the same, but only with a crit
-//   Saturate          the target keeps no cover save
-//   Devastating x     in a shot, each crit does x damage at once, before the saves, and still counts
-//   Shock             in a fight, the first crit strike also throws away one of the enemy's hits (a crit if it has none)
-// Rules about ranges, targets, limits and what happens after (Blast, Heavy, Hot, Limited,
-// Range, Seek, Silent, Stun, Torrent, Brutal...) are shown on the card and left to the players.
+// "Piercing 1", "Rending"). DICE_RULES are the ones the dice know; the others are shown on
+// the card and left to the players. What each rule does is read from the code below, not
+// written out here: no rules text in this repo.
 export const DICE_RULES = ["Accurate", "Balanced", "Ceaseless", "Relentless", "Lethal", "Severe", "Punishing", "Rending",
   "Piercing", "Piercing Crits", "Saturate", "Devastating", "Shock"];
 // The number of rule `name` on a weapon: wr(["Lethal 5+"], "Lethal") = 5. A rule without a
