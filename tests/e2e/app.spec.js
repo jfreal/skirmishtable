@@ -372,6 +372,7 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   expect((await t()).init).toBe(null);
   await bar.locator('[data-turn="init"][data-s="1"]').click();
   await expect(bar).toContainText('to activate · 6 v 6 ready');
+  await expect(bar.locator('.htfc')).toHaveText('no counteracts to come');
   expect(await t()).toMatchObject({ init: 1, turn: 1, cp: [3, 3] });
   // side B has nobody ready: one of its expended operatives on Engage may counteract
   await kz(page, () => {
@@ -380,6 +381,9 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   });
   await expect(bar).toContainText('counteract with');
   await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // not B2: it is on Conceal
+  // the forecast: a chance before each of the other side's 6 activations, 5 operatives able
+  await expect(bar.locator('.htfc')).toContainText('up to 5 counteracts to come for');
+  await expect(bar.locator('.htfc')).toContainText('(6 goes, 5 able)');
   // unless its team counteracts on Conceal too: a tick box, per side
   await bar.locator('[data-turn="cc"][data-s="1"]').check();
   await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(6);

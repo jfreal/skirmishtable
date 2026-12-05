@@ -346,6 +346,10 @@ after an undo, an operative going down or a player acting out of turn:
   counteracting operative gets the ruleset's AP for one action; `counterCap` (used by the
   ruleset's `moves.*.allow`) caps its move. The action ends the counteract by itself
   (`afterAction`).
+  `counterForecast(ops, tray)` plays the rest of the turning point out, one go a side, and
+  the bar shows the result in every Firefight state: which side will run out first, how
+  many goes that gives it to counteract and how many of them it can use. The initiative
+  buttons carry the same forecast in their tooltips, per choice of who goes first.
 - **end**: everyone is expended. The bar offers End TP, which starts the next Strategy phase.
 
 The app tracks and prompts; it doesn't refuse an activation out of turn. Other rulesets have

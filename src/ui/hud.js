@@ -11,7 +11,7 @@
 import { state } from '../state.js';
 import { TEAMCOL, TEAMCOL_LT, TEAMNAME, WPN } from '../config.js';
 import { effHit, effMove, isInjured } from '../engine/dice.js';
-import { killGrade, killThresholds, tieGoesTo } from '../engine/turn.js';
+import { counterForecast, killGrade, killThresholds, tieGoesTo } from '../engine/turn.js';
 import { OPS } from '../engine/world.js';
 import { mayControl, mayPlay, online } from '../net/sync.js';
 import { RULES, fmtIn } from '../rules/index.js';
@@ -71,6 +71,12 @@ function turnBar() {
   if (!st) return "";
   const nm = s => `<b style="color:${TEAMCOL_LT[s]}">${esc(teamName(s))}</b>`, dis = ok => ok ? "" : " disabled";
   const wrap = (go, html) => `<div class="hturn${go === 0 || go === 1 ? " go" + go : ""}">${html}</div>`;
+  // counteracts still to come this turning point, so nobody has to count them aloud
+  const fcText = (fc, name) => !fc ? "no counteracts to come"
+    : fc.can ? `up to ${fc.can} counteract${fc.can > 1 ? "s" : ""} to come for ${name(fc.side)}` + (fc.can < fc.goes ? ` (${fc.goes} goes, ${fc.can} able)` : "")
+    : `no counteracts to come for ${name(fc.side)} (${fc.goes} go${fc.goes > 1 ? "es" : ""}, nobody able)`;
+  const fcTip = "If the sides keep taking turns from here: each go that comes to a side with nobody ready is a chance to counteract. An operative counteracts once.";
+  const fc = () => `<span class="htfc" title="${fcTip}">${fcText(counterForecast(OPS, tray, !!RULES.orders), nm)}</span>`;
   if (st.phase === "strategy") {
     // a die in each dice box is the roll-off: show it, and leave the winner to the players
     // (cards and abilities the app doesn't know can change the roll). The one thing it
@@ -87,7 +93,8 @@ function turnBar() {
     return wrap(null, `<span>TP ${tray.tp} · Strategy phase · who has initiative?</span>${roll}` +
       (online() ? "" : `<button class="mini" data-turn="roll" title="Roll one die a side"${dis(mayPlay())}>Roll off</button>`) +
       [0, 1].map(s => `<button class="mini" data-turn="init" data-s="${s}" title="${esc(teamName(s))} has initiative and activates first` +
-        `${tray.tp > 1 ? `; the other side gains ${RULES.turn.cp.other}CP this turning point, not ${RULES.turn.cp.init}` : ""}"${dis(mayPlay())}>${esc(teamName(s))}</button>`).join(""));
+        `${tray.tp > 1 ? `; the other side gains ${RULES.turn.cp.other}CP this turning point, not ${RULES.turn.cp.init}` : ""}` +
+        `; then ${esc(fcText(counterForecast(OPS, tray, !!RULES.orders, s), teamName))}"${dis(mayPlay())}>${esc(teamName(s))}</button>`).join(""));
   }
   // a team rule the players tick: this side counteracts on Conceal too
   const cc = s => !RULES.orders ? "" : `<label class="htcc" title="By default only an operative on Engage is offered a counteract. Tick this if ${esc(teamName(s))}'s team may counteract on Conceal too.">` +
@@ -100,14 +107,14 @@ function turnBar() {
   }
   if (st.kind === "counteracting")
     return wrap(st.side, `${init}<span>${nm(st.side)} counteracts with <b>${esc(st.op.name)}</b>: one action, moving ${fmtIn(RULES.turn.counteract.move)}″ at most</span>` +
-      `<button class="mini" data-turn="ctrdone" data-oid="${st.op.id}"${dis(mayControl(st.op))}>Done</button>`);
+      `<button class="mini" data-turn="ctrdone" data-oid="${st.op.id}"${dis(mayControl(st.op))}>Done</button>` + fc());
   if (st.kind === "counteract")
     return wrap(st.side, `${init}<span>${nm(st.side)} has nobody ready (${st.left[1 - st.side]} to come) · counteract with</span>` +
       st.can.slice(0, 8).map(o => `<button class="mini" data-turn="ctr" data-oid="${o.id}" title="${esc(o.name)}: one 1AP action for free, once this turning point"${dis(mayControl(o))}>${esc(o.id)} ${esc(o.name)}</button>`).join("") +
-      `<button class="mini" data-turn="pass" data-s="${st.side}"${dis(mayControl({ team: st.side }))}>Pass</button>` + cc(st.side));
+      `<button class="mini" data-turn="pass" data-s="${st.side}"${dis(mayControl({ team: st.side }))}>Pass</button>` + fc() + cc(st.side));
   const act = OPS.find(o => o.alive && o.ready && o.used.length > 0);
   return wrap(st.side, `${init}<span>▶ ${nm(st.side)} to activate · ${st.left[0]} v ${st.left[1]} ready</span>` +
-    (act ? `<button class="mini" data-turn="end" data-oid="${act.id}"${dis(mayControl(act))}>End ${esc(act.name)}'s activation</button>` : "") +
+    (act ? `<button class="mini" data-turn="end" data-oid="${act.id}"${dis(mayControl(act))}>End ${esc(act.name)}'s activation</button>` : "") + fc() +
     (st.held === 0 || st.held === 1 ? `<span class="httie">${nm(st.held)} has nobody on Engage to counteract with</span>` + cc(st.held) : ""));
 }
 function turnClick(b) {

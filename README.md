@@ -199,7 +199,8 @@ These describe Kill Team, the reference ruleset; the others change the numbers a
   has run out of ready operatives while the other side has some: one free 1AP action, 2″ of
   movement at most, by an expended operative on Engage that hasn't counteracted this turning
   point. Teams differ, so each side has a tick box in the turn bar: "counteracts on Conceal
-  too". The roll-off shows the dice and who a tie goes to, and never picks the winner: the
+  too". The bar also counts the counteracts still to come this turning point
+  ("up to 2 counteracts to come for …"), so nobody has to work it out aloud. The roll-off shows the dice and who a tie goes to, and never picks the winner: the
   players add their team's modifiers and choose. "Other action" on the operative card spends 1AP on anything the app doesn't model
   (a mission action, picking up a marker).
 - **Fall Back.** A move that starts in an enemy's control range is a Fall Back: 2AP, it

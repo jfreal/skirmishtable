@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, startCP, tieGoesTo, tray, turnStatus } from '../../src/engine/turn.js';
+import { counterForecast, counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, startCP, tieGoesTo, tray, turnStatus } from '../../src/engine/turn.js';
 import killteam from '../../src/rules/killteam.js';
 import { cleanTray } from '../../src/net/protocol.js';
 
@@ -56,6 +56,29 @@ describe('whose go it is', () => {
     expect(counteractors(ops, t, 1).map(o => o.id)).toEqual(["B1"]);
     expect(counteractors(ops, { ...t, cc: [true, true] }, 1).map(o => o.id)).toEqual(["B1", "B2"]);
     expect(counteractors(ops, { ...t, cc: undefined }, 1).map(o => o.id)).toEqual(["B1"]);   // a tray from before the tick box
+  });
+  it('forecasts the counteracts still to come', () => {
+    const team = (p, n, ready = n) => Array.from({ length: n }, (_, i) => op(p + (i + 1), i < ready));
+    const t = { ...freshTray(), init: 0, turn: 0 };
+    expect(counterForecast([...team("A", 3), ...team("B", 3)], t)).toBe(null);                  // both run out together
+    expect(counterForecast([...team("A", 4), ...team("B", 3)], t)).toBe(null);                  // A goes first and last
+    expect(counterForecast([...team("A", 3), ...team("B", 4)], t)).toEqual({ side: 0, goes: 1, can: 1 });
+    expect(counterForecast([...team("A", 2), ...team("B", 6)], t)).toEqual({ side: 0, goes: 4, can: 2 });   // two operatives, once each
+    // who goes first changes it, so it can be asked before initiative is decided
+    const big = [...team("A", 6), ...team("B", 10)];
+    expect(counterForecast(big, freshTray())).toBe(null);
+    expect(counterForecast(big, freshTray(), true, 0)).toEqual({ side: 0, goes: 4, can: 4 });
+    expect(counterForecast(big, freshTray(), true, 1)).toEqual({ side: 0, goes: 3, can: 3 });
+    // A is out, B has 3 to come; A's go now: the chance on offer counts
+    const late = [...team("A", 3, 0), ...team("B", 3)];
+    late[1].order = "conceal";
+    expect(counterForecast(late, t)).toEqual({ side: 0, goes: 3, can: 2 });                     // A2 is on Conceal
+    expect(counterForecast(late, { ...t, cc: [true, false] })).toEqual({ side: 0, goes: 3, can: 3 });
+    expect(counterForecast(late, t, false)).toEqual({ side: 0, goes: 3, can: 3 });              // a ruleset without orders
+    expect(counterForecast(late, { ...t, ca: ["A1"] })).toEqual({ side: 0, goes: 3, can: 1 });
+    // a counteract under way is not one to come: the go passes to B first
+    expect(counterForecast(late, { ...t, ca: ["A1"], ctr: "A1" })).toEqual({ side: 0, goes: 2, can: 1 });
+    expect(counterForecast(late, { ...t, turn: 1 })).toEqual({ side: 0, goes: 2, can: 2 });
   });
   it('no counteract while the side still has someone ready, or once the enemy has nobody ready', () => {
     expect(counteractors([op("A1"), op("A2", false), op("B1")], freshTray(), 0)).toEqual([]);

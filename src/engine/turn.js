@@ -71,6 +71,27 @@ export function turnStatus(ops, t, orders = true) {
   return { phase: "firefight", kind: "activate", side: 1 - s, left, ...(held ? { held: s } : {}) };
 }
 
+// Counteracts still to come this turning point, if the sides keep taking turns from here.
+// A go that comes to a side with nobody ready, while the other side has some, is a chance
+// to counteract; only the side that runs out first gets any. Returns null when both sides
+// run out together, or { side, goes, can }: `goes` counts the chances (the one on offer
+// right now included), `can` how many of them the side can use. An operative counteracts
+// once and, with orders, on Engage unless its side counteracts on Conceal too; a ready
+// operative still picks its order, so it counts. `first`: who activates first, to ask the
+// question before initiative is decided.
+export function counterForecast(ops, t, orders = true, first = null) {
+  const left = [0, 1].map(s => readyOps(ops, s).length), goes = [0, 0];
+  const now = t.ctr ? ops.find(o => o.id === t.ctr && o.alive) : null;
+  let cur = side(first) ? first : now ? 1 - now.team : side(t.turn) ? t.turn : t.init;   // a counteract under way is not one to come
+  if (!side(cur)) return null;
+  while (left[0] || left[1]) { if (left[cur]) left[cur]--; else goes[cur]++; cur = 1 - cur; }
+  const s = goes[0] ? 0 : goes[1] ? 1 : null;
+  if (s === null) return null;
+  const any = !orders || !!(t.cc && t.cc[s]);
+  const able = ops.filter(o => o.alive && o.team === s && !t.ca.includes(o.id) && (o.ready || any || o.order === "engage")).length;
+  return { side: s, goes: goes[s], can: Math.min(goes[s], able) };
+}
+
 /* ---------- the Kill Op ---------- */
 // How many enemy operatives must be down for each kill grade, for an enemy team that started
 // with `start` operatives (counted as at least K.min and at most K.max): grade g of K.grades
