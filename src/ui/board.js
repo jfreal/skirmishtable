@@ -13,7 +13,9 @@ import { engagements } from '../engine/engage.js';
 import { SHOT_KINDS, shotsFrom } from '../engine/shots.js';
 import { coneShadows, sightCone, visibilityPolygon } from '../engine/sight.js';
 import { BH, BW, DECOR, DROPZONES, MAP, OBJECTIVES, OPS, OVERHEAD, TERRAIN } from '../engine/world.js';
-import { pump } from '../net/sync.js';
+import { pump, shareTape } from '../net/sync.js';
+import { legText, tenth, totalText } from '../engine/measure.js';
+import { syncTapeUi, tapesToDraw } from './tape.js';
 import { NS, el, svg } from './dom.js';
 import { RULES, fmtIn, moveLabel } from '../rules/index.js';
 import { refreshSight, renderCard, renderShots, renderVerdict, tray } from './panels.js';
@@ -21,9 +23,9 @@ import { opsState } from './ops.js';
 import { TTS_OPS } from '../data/tts-ops.js';
 import { THREAT_COL, dragThreat, threatImageURL, threatLabel, threatLevel } from './threat.js';
 export const MARKER_R = 0.45;   // marker tokens on the table (about 23mm across)
-import { sync3DOps, sync3DOverlay, three, view3D } from '../view3d/table3d.js';
+import { sync3DOps, sync3DOverlay, sync3DTapes, three, view3D } from '../view3d/table3d.js';
 
-let gStatic, gObj, gOps, gOverlay, gTags;
+let gStatic, gObj, gOps, gOverlay, gTags, gTape;
 // how climbing this terrain is priced under the current ruleset
 function climbText(z) {
   const M = RULES.moves, can = [M.primary, M.secondary, M.charge].filter(m => m && m.climb).map(m => m.label);
@@ -132,6 +134,7 @@ export function buildStatic() {
   gOverlay = el("g", {"pointer-events":"none"});
   gOps = el("g", {});
   gTags = el("g", {"pointer-events":"none"});   // shot tags, above the tokens
+  gTape = el("g", {"pointer-events":"none"});   // tape measures, above everything
 }
 // Fine maps: the terrain grid drawn as merged cell rectangles, one SVG path per kind
 // and height so thousands of footprint cells stay a handful of DOM nodes.
@@ -427,8 +430,41 @@ function threatGhost(at, [gx, gy], R, routes) {
   el("text", {x:px(gx)+16, y:px(gy)+4, fill:THREAT_COL[lvl], stroke:"#14110e", "stroke-width":3, "paint-order":"stroke",
     "font-family":"'JetBrains Mono',monospace", "font-size":12, "font-weight":700}, gOverlay).textContent = threatLabel(at);
 }
-export function renderOverlay(cursor) {
+// One tape measure (engine/measure.js tapeView) on the 2D map: a line per leg, a dot on
+// every corner, the base that walked it as a dashed ghost, and the numbers.
+function drawTape(g, v, col) {
+  const label = (x, y, txt, attrs = {}) => {
+    const w = txt.length * 7.4 + 12;
+    el("rect", {x: x - w / 2, y: y - 13, width: w, height: 18, rx: 4, fill:"#fbf6ea", "fill-opacity":0.95, stroke:col, "stroke-width":1.5}, g);
+    el("text", {x, y, "text-anchor":"middle", fill:"#2b2118", "font-family":"'JetBrains Mono',monospace", "font-size":12, "font-weight":700, ...attrs}, g).textContent = txt;
+  };
+  for (const l of v.legs) {
+    const at = {x1:px(l.p.x), y1:px(l.p.y), x2:px(l.q.x), y2:px(l.q.y), "stroke-linecap":"round"};
+    el("line", {...at, stroke:"#14110e", "stroke-width":6, opacity:0.5}, g);
+    // dashed = the leg changes height (a climb, or a range between floors)
+    el("line", {...at, stroke:col, "stroke-width":3.5, ...(l.dz ? {"stroke-dasharray":"8 6"} : {})}, g);
+  }
+  if (v.ghost) el("circle", {cx:px(v.ghost.x), cy:px(v.ghost.y), r:px(v.ghost.r), fill:col, "fill-opacity":0.25,
+    stroke:col, "stroke-width":2, "stroke-dasharray":"4 3", "data-tape-ghost":"1"}, g);
+  for (const p of v.pts) el("circle", {cx:px(p.x), cy:px(p.y), r:3.5, fill:"#fbf6ea", stroke:col, "stroke-width":2}, g);
+  if (!v.legs.length) return;
+  // a lone flat leg is just the total; a leg that changes height always shows its two numbers
+  for (const l of v.legs) if (v.legs.length > 1 || (l.dz && !l.edge)) label(px((l.p.x + l.q.x) / 2), px((l.p.y + l.q.y) / 2) + 4, legText(l));
+  const end = v.pts[v.pts.length - 1], up = v.to ? px(opR(v.to)) + 12 : v.ghost ? px(v.ghost.r) + 12 : 16;
+  label(px(end.x), Math.max(16, px(end.y) - up), totalText(v), {"data-tape-total": tenth(v.total).toFixed(1)});
+}
+// Every tape on the table: this browser's and the other players' (ui/tape.js). Its own
+// layer, so a tape following the pointer redraws nothing else. Also tells the others.
+export function renderTapes() {
+  if (!gTape) return;
+  syncTapeUi(); shareTape();
+  gTape.innerHTML = "";
+  if (view3D && three) { sync3DTapes(); return; }
+  for (const t of tapesToDraw()) drawTape(el("g", {"data-tape": t.who}, gTape), t.v, t.col);
+}
+export function renderOverlay() {
   gOverlay.innerHTML = ""; gTags.innerHTML = "";
+  renderTapes();
   const eye = shotEye();
   renderShots(eye);
   if (view3D && three) { sync3DOverlay(); return; }   // the 3D table draws its own
@@ -439,17 +475,6 @@ export function renderOverlay(cursor) {
   if (threat && state.threatStyle !== "warn")
     el("image", {href: threatImageURL(threat.map, state.threatStyle), x:0, y:0, width:px(BW), height:px(BH),
       preserveAspectRatio:"none", "pointer-events":"none", "data-threat": state.threatStyle}, gOverlay);
-  // ruler
-  if (state.mode === "ruler" && state.rulerPts.length) {
-    const [p1] = state.rulerPts, p2 = state.rulerPts[1] || cursor;
-    if (p2) {
-      el("line", {x1:px(p1[0]), y1:px(p1[1]), x2:px(p2[0]), y2:px(p2[1]), stroke:"#c9a1e0", "stroke-width":2}, gOverlay);
-      const d = dist(p1[0],p1[1],p2[0],p2[1]);
-      el("text", {x:px((p1[0]+p2[0])/2), y:px((p1[1]+p2[1])/2)-8, "text-anchor":"middle", fill:"#8d5fa8",
-        "font-family":"'JetBrains Mono',monospace", "font-size":13, "font-weight":600}, gOverlay)
-        .textContent = d.toFixed(2) + '"';
-    }
-  }
   // drag movement path (auto-routed around terrain, clamped at the combined allowance)
   if (state.drag && state.drag.active && state.drag.goal) {
     const R = opR(state.drag.op);
@@ -552,9 +577,9 @@ export function renderTray() {
   document.getElementById("vpa").textContent = tray.vp[0];
   document.getElementById("vpb").textContent = tray.vp[1];
 }
-export function renderAll(cursor) {
+export function renderAll() {
   refreshSight();               // the chosen target's call, as things stand after this change
-  renderObjectives(); renderOps(); renderOverlay(cursor); renderTray(); renderCard(); renderVerdict(); renderHud();
+  renderObjectives(); renderOps(); renderOverlay(); renderTray(); renderCard(); renderVerdict(); renderHud();
   if (view3D && three) sync3DOps();
   pump();                       // online: send the game if this render follows a change
 }

@@ -117,7 +117,7 @@ table at twice the screen resolution, or the 2D map at twice its size, with a ca
 (map, rules, TP, VP, date). It is made in the browser (`src/ui/picture.js`); nothing is uploaded.
 
 Left out on purpose: the game log (it is HTML, and long), the undo history, and each
-player's own view (selection, camera, ruler).
+player's own view (selection, camera, tape measure).
 
 Code: `src/net/link.js` (pure: pack, compress, version, decode; tested in Node) and
 `src/net/share.js` (the button and opening a link). `tests/e2e/share.spec.js` shares from
@@ -205,8 +205,16 @@ From reading the code:
 | Game log | `#log`, written by `logLine()` in `src/ui/dom.js` | small | The lines are HTML. See "Safety" below. |
 | Undo | `undoStack` in `src/ui/panels.js` | up to 40 snapshots | Should live on the host only. |
 
-**Stays local, never shared:** selection, target, drag in progress, ruler, move-type button,
+**Stays local, never shared:** selection, target, drag in progress, move-type button,
 2D/3D view and camera (`state` in `src/state.js`). Each player keeps their own.
+
+**Shown live, but not part of the game:** each player's tape measure (`state.tape`, the Measure
+button). It travels in its own message, `{t: "tape", tape}`, at most about ten a second: a guest
+sends it to the host, the host cleans it (`cleanTape` in `protocol.js`: a dozen points at most,
+known operative ids) and passes it to everyone as `{t: "tape", seat, tape}`. It never enters
+`exportGame()`, so undo, the host's save, share links and replays don't carry it. Watchers see
+tapes but don't send one. "Place by hand" is an ordinary update: the player's own operative
+moved, which the host's check already allows.
 
 **Each browser loads itself, never sent between players:** the terrain models and the
 Miniatures. Every browser fetches them from the Steam CDN, as today (`src/data/tts-sources.js`,

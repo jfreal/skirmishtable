@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMinis, cleanOps, cleanStrings, cleanTray, newRoomCode, parseRoomHash, pickSeat, updateProblem } from '../../src/net/protocol.js';
+import { cleanMinis, cleanOps, cleanStrings, cleanTape, cleanTray, newRoomCode, parseRoomHash, pickSeat, updateProblem } from '../../src/net/protocol.js';
 import { mkOp } from '../../src/engine/world.js';
 
 const roster = () => [mkOp("A1", 0, "Vekk", "leader", 2, 2), mkOp("B1", 1, "Sarn", "leader", 20, 2)];
@@ -73,6 +73,16 @@ describe("cleaning what arrives", () => {
     expect(cleanTray({ tp: 2, cp: [1, "x"], vp: null }, d)).toEqual({ tp: 2, cp: [1, 3], vp: [0, 0] });
     expect(cleanMinis([{ team: "t1", picks: { A1: 2, "<x>": 1, A2: -1 } }, { team: "bad" }], ["t1"]))
       .toEqual([{ team: "t1", picks: { A1: 2 } }, { team: null, picks: {} }]);
+  });
+  it("keeps a tape measure to a few points and known operative ids", () => {
+    const t = cleanTape({ from: "A1", to: "<b>", done: 1, pts: [[1, 2, 99], [3, "x"], [4, 5], "junk"],
+      cur: { x: 1e9, y: 2, z: -3, op: "B2", extra: "<i>" }, html: "<script>" });
+    expect(t).toEqual({ from: "A1", to: null, done: true, pts: [[1, 2, 8], [4, 5, 0]], cur: { x: 200, y: 2, z: 0, op: "B2" } });
+    expect(cleanTape({ pts: Array.from({ length: 50 }, (_, i) => [i, i, 0]) }).pts.length).toBe(12);
+    expect(cleanTape({ pts: [] })).toBe(null);
+    expect(cleanTape({ pts: [[NaN, 1]] })).toBe(null);
+    expect(cleanTape(null)).toBe(null);
+    expect(cleanTape("tape")).toBe(null);
   });
   it("strips markup characters from an imported map", () => {
     expect(cleanStrings({ name: '<b>"Ruin"</b>', place: [{ k: "a&b", x: 1 }] }))

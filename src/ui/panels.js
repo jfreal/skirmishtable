@@ -348,7 +348,7 @@ export function setIncapacitated(op, down) {
   }
   cancelMode(); refreshSight(); renderAll();
 }
-export function cancelMode() { state.mode = null; state.drag = null; state.rulerPts = []; hint(HINT0); }
+export function cancelMode() { state.mode = null; state.drag = null; state.tape = null; hint(HINT0); }
 // Judge the shot at the chosen target from where the selected operative stands.
 export function refreshSight() {
   state.lastShot = state.sel && state.target && state.target.alive

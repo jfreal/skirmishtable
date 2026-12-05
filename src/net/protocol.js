@@ -6,6 +6,7 @@
 
 import { BASE_SIZES } from "../config.js";
 import { DEFAULT_ROSTER, KINDS, MAX_SIDE, mkOp, opName } from "../engine/world.js";
+import { TAPE_MAX } from "../engine/measure.js";
 
 // room codes: no 0/O, 1/I/L, so they survive being read out loud
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -146,6 +147,20 @@ export function cleanOps(incoming, local) {
       used: Array.isArray(o.used) ? o.used.filter(u => ACTS.includes(u)).slice(0, 12) : [] });
   }
   return out.length ? out : null;
+}
+// A player's tape measure (engine/measure.js): a few points on or near the board and the
+// ids of the operatives it runs between. Null when there is no usable tape.
+const TAPE_PTS = TAPE_MAX;
+export function cleanTape(t) {
+  if (!t || typeof t !== "object" || !Array.isArray(t.pts)) return null;
+  const xy = v => Math.max(-10, Math.min(200, v)), z = v => Math.max(0, Math.min(8, num(v, 0)));
+  const ok = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const pts = t.pts.slice(0, TAPE_PTS).filter(ok).map(p => [xy(p[0]), xy(p[1]), z(p[2])]);
+  if (!pts.length) return null;
+  const id = v => opTeam(v) !== null ? v : null, c = t.cur;
+  const cur = c && typeof c === "object" && Number.isFinite(c.x) && Number.isFinite(c.y)
+    ? { x: xy(c.x), y: xy(c.y), z: z(c.z), op: id(c.op) } : null;
+  return { from: id(t.from), pts, to: id(t.to), done: !!t.done, cur };
 }
 export function cleanTray(t, d) {
   if (!t || typeof t !== "object") return d;

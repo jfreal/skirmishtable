@@ -2,8 +2,11 @@
  * Online play: one browser hosts, others open its link and see the same table live.
  * The host keeps the true game. A player's browser runs its own action exactly as offline
  * (routing, sight, dice), then sends the whole game (a few KB) to the host; the host checks
- * it (protocol.js), keeps it for undo and passes it to everyone. Selection, camera, ruler
- * and the 3D models stay per browser: every browser loads the models from Steam itself.
+ * it (protocol.js), keeps it for undo and passes it to everyone. Selection, camera and the
+ * 3D models stay per browser: every browser loads the models from Steam itself.
+ *
+ * A player's tape measure is shown to everyone live, but it is not part of the game: it
+ * travels in its own small message (shareTape) and never reaches undo, saves or replays.
  *
  * Dice are the exception to "run it locally": with two players, every roll is a shared
  * commit-reveal roll between the two browsers (fairdice.js), the update says which rolls
@@ -13,13 +16,13 @@ import { state } from '../state.js';
 import { TTS_TEAMS } from '../data/tts-teams.js';
 import { MAP, MAPS, OPS } from '../engine/world.js';
 import { RULES, RULESETS, setRuleset } from '../rules/index.js';
-import { renderAll } from '../ui/board.js';
+import { renderAll, renderTapes } from '../ui/board.js';
 import { loadMap, renderRuleButtons } from '../ui/controls.js';
 import { hint, logEl, logHooks, logLine, logRemote } from '../ui/dom.js';
 import { renderMinis } from '../ui/minis.js';
 import { doUndo, refreshSight, snapshot, tray, undoStack } from '../ui/panels.js';
 import { minis, onMinisChange, setMinisSides } from '../view3d/units.js';
-import { cleanDiceTrays, cleanMinis, cleanMission, cleanOps, cleanStrings, cleanTray, newRoomCode, parseRoomHash, pickSeat, updateProblem } from './protocol.js';
+import { cleanDiceTrays, cleanMinis, cleanMission, cleanOps, cleanStrings, cleanTape, cleanTray, newRoomCode, parseRoomHash, pickSeat, updateProblem } from './protocol.js';
 import { exportDice, onDiceChange, renderDice, setDiceTray } from '../ui/dicetray.js';
 import { onOpsChange, opsState, renderOps, setOpsState } from '../ui/ops.js';
 import { TTS_OPS } from '../data/tts-ops.js';
@@ -160,6 +163,36 @@ function flush() {
   }
   lastSig = s; outbox = [];
 }
+/* ---------- the tape measure: shown live, never part of the game ---------- */
+// Called on every tape redraw. Sends this player's tape when it changed, at most about ten
+// times a second (the last change always goes). Guests send to the host, which passes it on.
+const TAPE_MS = 100;
+let tapeSent = "null", tapeTimer = null, tapeAt = 0;   // tapeSent: the JSON last sent ("null" = no tape); "" = send again whatever it is
+const myTape = () => state.mode === "ruler" ? state.tape : null;
+export function shareTape() {
+  if (!online() || tapeTimer || (net.seat !== 0 && net.seat !== 1)) return;
+  if (JSON.stringify(myTape()) === tapeSent) return;
+  tapeTimer = setTimeout(() => {
+    tapeTimer = null; tapeAt = performance.now();
+    if (!online() || (net.seat !== 0 && net.seat !== 1)) return;
+    const tape = myTape(), s = JSON.stringify(tape);
+    if (s === tapeSent) return;
+    if (net.role === "host") send({ t: "tape", seat: net.seat, tape });
+    else if (net.hostId) send({ t: "tape", tape }, net.hostId);
+    else return;                            // no host yet: try again on the next redraw
+    tapeSent = s;
+  }, Math.max(0, TAPE_MS - (performance.now() - tapeAt)));
+}
+// someone joined or left: show them this browser's tape as it stands
+// ("" and not "null": a tape just cleared, its send still waiting, must still go out)
+function reshareTape() { tapeSent = ""; shareTape(); }
+function peerTape(seat, tape) {
+  if (seat !== 0 && seat !== 1) return;
+  const t = cleanTape(tape);
+  if (t) state.peerTapes[seat] = t; else delete state.peerTapes[seat];
+  renderTapes();
+}
+
 // Undo online goes to the host, which keeps the one undo stack. True = handled here.
 export function requestUndo() {
   if (net.role !== "guest") return false;
@@ -183,7 +216,11 @@ export function hostGame(code = newRoomCode()) {
     onJoin: () => {},                      // a guest says hello first
     onLeave: id => {
       if (id === fair.peer()) fair.unpair();
-      if (id in net.peers) { note(`<b>Online:</b> ${seatName(net.peers[id])} left.`); delete net.peers[id]; sendRoster(); }
+      if (id in net.peers) {
+        const seat = net.peers[id];
+        note(`<b>Online:</b> ${seatName(seat)} left.`); delete net.peers[id]; sendRoster();
+        if (seat === 0 || seat === 1) { peerTape(seat, null); send({ t: "tape", seat, tape: null }); }   // its tape goes with it
+      }
     },
     onError: e => { net.status = "Couldn't open the room: " + e; renderNet(); },
   });
@@ -194,6 +231,7 @@ function sendRoster() {
   net.status = net.roster.length > 1 ? "" : "Waiting for players…";
   send({ t: "roster", roster: net.roster });
   renderNet();
+  reshareTape();
 }
 function hostMessage(m, from) {
   if (!m || typeof m !== "object") return;
@@ -207,6 +245,12 @@ function hostMessage(m, from) {
     sendRoster();
   } else if (m.t === "fair") {
     if (from === fair.peer()) fair.onMessage(m);
+  } else if (m.t === "tape") {
+    // a player's tape: show it here and pass it to everyone else (watchers have none)
+    const seat = net.peers[from];
+    if (seat !== 0 && seat !== 1) return;
+    peerTape(seat, m.tape);
+    send({ t: "tape", seat, tape: state.peerTapes[seat] || null });
   } else if (m.t === "update") {
     const seat = from in net.peers ? net.peers[from] : null, prev = exportGame();
     let why = m.base !== net.v ? "out of step" : updateProblem(prev, m.game, seat);
@@ -254,7 +298,7 @@ export function joinGame(code) {
   openRoom(code, {
     onMessage: guestMessage,
     onJoin: id => send({ t: "hello", want }, id),
-    onLeave: id => { if (id === net.hostId) { net.hostId = null; fair.unpair(); net.status = "The host left. Waiting for them to come back…"; renderNet(); renderAll(); } },
+    onLeave: id => { if (id === net.hostId) { net.hostId = null; fair.unpair(); state.peerTapes = {}; net.status = "The host left. Waiting for them to come back…"; renderNet(); renderAll(); } },
     onError: e => { net.status = "Couldn't join: " + e; renderNet(); },
   });
   renderNet(); renderMinis(); renderAll();
@@ -278,6 +322,8 @@ function guestMessage(m, from) {
     fair.onMessage(m);
   } else if (m.t === "note") {
     hint(String(m.text).slice(0, 200));
+  } else if (m.t === "tape") {
+    if (m.seat !== net.seat) peerTape(m.seat, m.tape);   // the host sends everyone's, this browser's included
   } else if (m.t === "state") {
     // the host's dice: check them against the shared rolls (a guest can't refuse, only say so)
     const prevOps = lastHost && m.v === net.v + 1 && cleanOps(lastHost.ops, OPS);
@@ -294,6 +340,7 @@ function guestMessage(m, from) {
   } else if (m.t === "roster") {
     net.roster = Array.isArray(m.roster) ? m.roster : [];
     renderNet();
+    reshareTape();
   }
 }
 
@@ -301,6 +348,7 @@ function guestMessage(m, from) {
 export function leaveGame() {
   fair.unpair(); lastHost = null;
   closeRoom();
+  state.peerTapes = {}; tapeSent = "null";
   Object.assign(net, { role: null, code: null, seat: null, hostId: null, v: 0, peers: {}, roster: [], status: "" });
   history.replaceState(null, "", location.pathname + location.search);
   renderNet(); renderMinis(); renderAll();

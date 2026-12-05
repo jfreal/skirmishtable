@@ -8,6 +8,7 @@ export const state = {
   lastShot: null,
   drag: null,
   suppressClick: false,
-  rulerPts: [],
+  tape: null,             // this browser's tape measure, in Measure mode (ui/tape.js, engine/measure.js)
+  peerTapes: {},          // the other players' tapes, by seat (online; never part of the game)
   replay: false,          // a replay is on the table: look, don't touch (net/replayer.js)
 };
