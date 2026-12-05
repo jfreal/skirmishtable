@@ -1,7 +1,7 @@
 /**
  * The side panel (Battle tray, Ops & score, Rules, …) folds away so the table and its overlay
  * fill the screen. It starts folded; the choice is remembered in this browser. While folded,
- * End TP, Undo and Ruler sit in the view bar, and the table is sized to fit the window.
+ * End TP, Undo and Measure sit in the view bar, and the table is sized to fit the window.
  */
 const KEY = "skirmishtable.sidebar";
 

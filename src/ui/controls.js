@@ -9,10 +9,11 @@ import { convertGallowdark, convertVolkusBag, findVolkusBags, parseBSON } from '
 import { buildStatic, renderAll, renderTray } from './board.js';
 import { HINT0, hint, logEl, logLine, svg } from './dom.js';
 import { cancelMode, doUndo, snapshot, tray, undoStack } from './panels.js';
-import { build3DScene, setView, three, view3D } from '../view3d/table3d.js';
+import { build3DScene, three } from '../view3d/table3d.js';
 import { syncBases } from '../view3d/units.js';
 import { RULES, RULESETS, fmtIn, setRuleset } from '../rules/index.js';
 import { mayPlay, maySetUp, pump, requestUndo } from '../net/sync.js';
+import { TAPE_HINT, placeByHand } from './tape.js';
 import { restartRecording } from '../net/replayer.js';
 
 // online, only the host sets up the table and only the two players act
@@ -136,12 +137,14 @@ export function wireControls() {
   };
   document.getElementById("undo").onclick = () => { if (!playOnly() && !requestUndo()) doUndo(); };
   document.getElementById("reset").onclick = () => { if (setupOnly()) return; logEl.innerHTML = ""; loadMap(MAP); };
+  // the tape measure (ui/tape.js): works on the 2D map and the 3D table
   document.getElementById("rulerbtn").onclick = () => {
-    if (view3D && state.mode !== "ruler") setView(false);   // the ruler lives on the 2D map
-    state.mode = state.mode === "ruler" ? null : "ruler"; state.rulerPts = [];
-    hint(state.mode === "ruler" ? "Ruler: click two points to measure. Esc to exit." : HINT0);
+    state.mode = state.mode === "ruler" ? null : "ruler"; state.tape = null; state.drag = null;
+    hint(state.mode === "ruler" ? TAPE_HINT : HINT0);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so Enter finishes the tape, not this button
     renderAll();
   };
+  document.getElementById("placebtn").onclick = placeByHand;
   for (const [id, team, key] of [["cpa",0,"cp"],["cpb",1,"cp"],["vpa",0,"vp"],["vpb",1,"vp"]]) {
     document.getElementById(id).style.cursor = "pointer";
     document.getElementById(id).title = "click +1 · shift-click −1";
