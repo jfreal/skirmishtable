@@ -44,7 +44,7 @@ A ruleset is a plain object (see `killteam.js`):
 | `orders` | Conceal/Engage tokens and the "concealed in cover" verdict |
 | `vantage {accurate: [h1, h2]}` or `null` | `judgeShot`: a Vantage Point shooter sees past light cover on a Conceal target, and gets Accurate 1 / 2 against an Engage target in cover at least `h1` / `h2` below |
 | `fallBack {ap}` (optional) | `ui/input.js`: a move that starts in an enemy's control range is a Fall Back: it costs `ap`, can't end in control range and can't share an activation with the main move or a charge |
-| `turn {points, cp, counteract}` (optional) | `engine/turn.js` and the turn bar: the number of turning points, CP per Strategy phase, the counteract's AP and move cap. Without it the tray only counts turning points and gives 1CP each |
+| `turn {points, cp, counteract}` (optional) | `engine/turn.js` and the turn bar: the number of turning points, CP per Strategy phase, the counteract's AP and move cap (`counteract.move` is the only place the cap is set: the ruleset's own `moves.*.allow`, the turn bar and the log all read it). Without it the tray only counts turning points and gives 1CP each |
 | `killOp {grades, min, max, bonus}` (optional) | `killThresholds` / `killGrade`, the score sheet's Kill Op line and the End TP log line |
 
 Switching rules reloads the map, because the clearance threshold, climb portals and cached
@@ -331,11 +331,14 @@ and not on the operatives because share links pack operatives by position (`OP_K
 after an undo, an operative going down or a player acting out of turn:
 
 - **strategy**: nobody has initiative. The turn bar (`#hudturn`, drawn by `ui/hud.js`) asks
-  who has it. One die in each dice box is shown as the roll-off, "before modifiers"; dice
-  left from before the turning point began are ignored. The app never reads a winner off
+  who has it. One die in each dice box is shown as the roll-off, "before modifiers"
+  (`rollOff`): both dice must have been thrown since the last pair, or since the turning
+  point began, so a die left from an earlier roll is never paired with a new one, and Shoot
+  and Fight dice don't count. The app never reads a winner off
   the dice, because teams have cards and abilities that change the roll. It only says who a
   tie goes to (`tieGoesTo`: the side without initiative last time). Choosing a side gives the other side the extra CP
-  (`setInitiative` in `ui/panels.js`).
+  (`setInitiative` in `ui/panels.js`). Deciding it again takes that CP back first; if it is
+  already spent the side's CP goes below zero (it owes), so the same CP is never given twice.
 - **firefight / activate**: the bar says whose go it is and how many are ready a side. Ending
   an activation passes the go.
 - **firefight / counteract**: the side to go has nobody ready and the other side has. The bar
@@ -345,7 +348,8 @@ after an undo, an operative going down or a player acting out of turn:
   still gets the tick box (`held` on the status). A
   counteracting operative gets the ruleset's AP for one action; `counterCap` (used by the
   ruleset's `moves.*.allow`) caps its move. The action ends the counteract by itself
-  (`afterAction`).
+  (`afterAction`). Taking an operative off the roster drops it from `ca` and `ctr`
+  (`forgetOp`), so a new operative given its id starts clean.
   `counterForecast(ops, tray)` plays the rest of the turning point out, one go a side, and
   the bar shows the result in every Firefight state: which side will run out first, how
   many goes that gives it to counteract and how many of them it can use. The initiative

@@ -11,7 +11,7 @@
 import { state } from '../state.js';
 import { TEAMCOL, TEAMCOL_LT, TEAMNAME, WPN } from '../config.js';
 import { effHit, effMove, isInjured } from '../engine/dice.js';
-import { counterForecast, killGrade, killThresholds, tieGoesTo } from '../engine/turn.js';
+import { ROLL_OFF, counterForecast, freshRollOff, killGrade, killThresholds, rollOff, tieGoesTo } from '../engine/turn.js';
 import { OPS } from '../engine/world.js';
 import { mayControl, mayPlay, online } from '../net/sync.js';
 import { RULES, fmtIn } from '../rules/index.js';
@@ -63,9 +63,9 @@ function side(s) {
 const enemyStart = s => OPS.filter(o => o.team !== s).length;
 const grade = s => killGrade(kills(s), enemyStart(s), RULES.killOp);
 const killScored = s => opsState.score[s].reduce((a, r) => a + r[2], 0);
-let oldRoll = { tp: 0, n: [0, 0] };
+let rollMem = freshRollOff();
 // a new game: the dice lying in the boxes are from the last one, even in the same turning point
-export function forgetRollOff() { oldRoll = { tp: 0, n: [0, 0] }; }
+export function forgetRollOff() { rollMem = freshRollOff(); }
 function turnBar() {
   const st = turnNow();
   if (!st) return "";
@@ -81,13 +81,13 @@ function turnBar() {
     // a die in each dice box is the roll-off: show it, and leave the winner to the players
     // (cards and abilities the app doesn't know can change the roll). The one thing it
     // does say is who a tie goes to.
-    // (dice already lying there when this turning point began are an old roll: each tray
-    // counts its rolls, so the same faces rolled again are still a new roll)
-    const a = diceTrays[0].dice, b = diceTrays[1].dice, n = diceTrays.map(t => t.n | 0);
-    if (oldRoll.tp !== tray.tp) oldRoll = { tp: tray.tp, n };
+    // (only a die a side, both thrown since the last pair and not for a Shoot or Fight:
+    // engine/turn.js rollOff)
+    const a = diceTrays[0].dice, b = diceTrays[1].dice, ro = rollOff(rollMem, tray.tp, diceTrays);
+    rollMem = ro.mem;
     let roll = "";
     const tie = tieGoesTo(tray.prev);
-    if (a.length === 1 && b.length === 1 && n[0] !== oldRoll.n[0] && n[1] !== oldRoll.n[1])
+    if (ro.show)
       roll = `<span class="htroll" title="The dice as rolled. Add your own modifiers and re-rolls, then pick who has initiative.">rolled ${nm(0)} ${a[0]} v ${b[0]} ${nm(1)}, before modifiers</span>`;
     if (tie !== null) roll += `<span class="httie">a tie goes to ${nm(tie)}</span>`;
     return wrap(null, `<span>TP ${tray.tp} · Strategy phase · who has initiative?</span>${roll}` +
@@ -121,7 +121,7 @@ function turnClick(b) {
   const k = b.dataset.turn, op = b.dataset.oid ? OPS.find(o => o.id === b.dataset.oid) : null;
   if (k === "init") setInitiative(+b.dataset.s);
   else if (k === "reinit") clearInitiative();
-  else if (k === "roll" && !online() && mayPlay()) { for (const s of [0, 1]) setRoll([1 + Math.floor(Math.random() * 6)], s, "initiative"); renderAll(); }
+  else if (k === "roll" && !online() && mayPlay()) { for (const s of [0, 1]) setRoll([1 + Math.floor(Math.random() * 6)], s, ROLL_OFF); renderAll(); }
   else if (k === "end" && op) endActivation(op);
   else if (k === "ctr" && op) startCounteract(op);
   else if (k === "ctrdone" && op) endCounteract(op);
@@ -254,7 +254,7 @@ export function wireHud() {
     const b = ev.target.closest("[data-cp]");
     if (!b || !mayPlay()) return;
     const s = +b.dataset.cp, d = +b.dataset.d;
-    if (tray.cp[s] + d < 0) return;
+    if (d < 0 && tray.cp[s] + d < 0) return;   // can't spend what isn't there; CP owed can always be paid back
     snapshot(); tray.cp[s] += d;
     logLine(`<b>${esc(teamName(s))}</b> ${d > 0 ? "gains" : "spends"} 1CP (${tray.cp[s]} left).`);
     sh.innerHTML = sheet(); renderAll();

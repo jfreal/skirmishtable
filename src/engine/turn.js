@@ -29,6 +29,30 @@ export const readyOps = (ops, s) => ops.filter(o => o.alive && o.team === s && o
 // change the roll, and the app doesn't know them. It only knows who a tie goes to: the side
 // that did not have initiative last time (`prev`). Null: nobody had it yet.
 export const tieGoesTo = prev => side(prev) ? 1 - prev : null;
+
+// Which dice in the two dice boxes are the roll-off: one die a side, both thrown since the
+// last pair (or since the turning point began), so a die left over from an earlier roll is
+// never paired with a new one. Each tray counts its rolls (`n`), so the same face thrown
+// again is still a new roll. A roll made for something else (Shoot and Fight label theirs)
+// is not a roll-off; a die thrown by hand has no label and counts. A side that re-rolls its
+// own die (picked up and thrown again, marked re-rolled) keeps the pair.
+//   mem: { tp, n, pair }   n = the roll counts both sides must move on from,
+//                          pair = the counts of the pair on show, or null
+// Returns { mem, show }: the memory to keep, and whether the two dice are a roll-off.
+export const ROLL_OFF = "initiative";   // the label of the turn bar's own Roll off
+export const freshRollOff = () => ({ tp: 0, n: [0, 0], pair: null });
+export function rollOff(mem, tp, trays) {
+  const n = trays.map(t => t.n | 0);
+  if (mem.tp !== tp) mem = { tp, n, pair: null };   // dice lying there when the turning point began are an old roll
+  const one = trays.every(t => t.dice.length === 1 && (!t.label || t.label === ROLL_OFF));
+  const since = mem.pair || mem.n, moved = [0, 1].map(s => n[s] !== since[s]);
+  if (one && moved[0] && moved[1]) mem = { ...mem, pair: n };
+  else if (mem.pair && (moved[0] || moved[1])) {
+    const reroll = one && [0, 1].every(s => !moved[s] || (trays[s].rerolled || []).length > 0);
+    mem = reroll ? { ...mem, pair: n } : { ...mem, n: mem.pair, pair: null };   // one side threw again alone: wait for the other
+  }
+  return { mem, show: !!mem.pair && one };
+}
 // CP each side gains in the Strategy phase of turning point `tp`, given who has initiative:
 // the same for both in the first, more for the side without initiative after that.
 export function cpGain(tp, init, T) {
@@ -43,6 +67,12 @@ export function counteractors(ops, t, s, orders = true) {
   if (readyOps(ops, s).length || !readyOps(ops, 1 - s).length) return [];
   const any = !orders || !!(t.cc && t.cc[s]);
   return ops.filter(o => o.alive && o.team === s && !o.ready && (any || o.order === "engage") && !t.ca.includes(o.id));
+}
+// An operative has left the roster: its id may be given to a new one, which must not take
+// over its counteract. If it was counteracting, the go passes back as if it had gone down.
+export function forgetOp(t, op) {
+  if (t.ctr === op.id) { t.ctr = null; t.turn = 1 - op.team; }
+  t.ca = t.ca.filter(id => id !== op.id);
 }
 // A counteracting operative's moves are capped (Kill Team: 2″), whatever its Move is.
 export const counterCap = (op, v, max) => tray.ctr === op.id ? Math.min(v, max) : v;

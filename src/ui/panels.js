@@ -335,7 +335,9 @@ export function setInitiative(side) {
   snapshot();
   const was = tray.init, T = RULES.turn, extra = T.cp.other - T.cp.init;
   if (tray.tp > 1 && extra) {
-    if (was === 0 || was === 1) tray.cp[1 - was] = Math.max(0, tray.cp[1 - was] - extra);   // changed their minds: take it back
+    // changed their minds: take it back. If it's already spent the count goes below zero
+    // (CP owed), so deciding again never hands the same CP out twice
+    if (was === 0 || was === 1) tray.cp[1 - was] -= extra;
     tray.cp[1 - side] += extra;
   }
   tray.init = side; tray.turn = side;
@@ -349,9 +351,10 @@ export function clearInitiative() {
   if (!tracking() || !mayPlay()) return;
   snapshot();
   const extra = RULES.turn.cp.other - RULES.turn.cp.init;
-  if (tray.tp > 1 && extra) tray.cp[1 - tray.init] = Math.max(0, tray.cp[1 - tray.init] - extra);
+  const other = 1 - tray.init;
+  if (tray.tp > 1 && extra) tray.cp[other] -= extra;   // may go below zero: see setInitiative
   tray.init = null; tray.turn = null;
-  logLine("Initiative cleared: decide it again.");
+  logLine("Initiative cleared: decide it again." + (tray.cp[other] < 0 ? ` <b>${TEAMNAME[other]}</b> had already spent the extra CP: it owes ${-tray.cp[other]}.` : ""));
   renderAll();
 }
 // A team rule the players set: this side's operatives may counteract on Conceal too.

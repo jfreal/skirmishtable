@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counterForecast, counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, startCP, tieGoesTo, tray, turnStatus } from '../../src/engine/turn.js';
+import { ROLL_OFF, counterForecast, counteractors, cpGain, counterCap, forgetOp, freshRollOff, freshTray, rollOff, killGrade, killThresholds, readyOps, startCP, tieGoesTo, tray, turnStatus } from '../../src/engine/turn.js';
 import killteam from '../../src/rules/killteam.js';
 import { cleanTray } from '../../src/net/protocol.js';
 
@@ -104,7 +104,11 @@ describe('whose go it is', () => {
       expect(killteam.moves.charge.allow(a)).toBe(2);
       expect(killteam.moves.charge.allow(op("A2"))).toBe(8);
       expect(counterCap(a, 1, 2)).toBe(1);
-    } finally { tray.ctr = null; }
+      // the ruleset's `turn.counteract.move` is the cap the moves use, not a number of their own
+      T.counteract.move = 1;
+      expect(killteam.moves.primary.allow(a)).toBe(1);
+      expect(killteam.moves.charge.allow(a)).toBe(1);
+    } finally { tray.ctr = null; T.counteract.move = 2; }
   });
 });
 
@@ -140,5 +144,52 @@ describe('the tray from another browser', () => {
     expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 7, prev: "x", turn: "A", ca: ["<b>", 3, "Z9"], ctr: {}, cc: ["yes", 1] }, d))
       .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: null, prev: null, turn: null, ca: [], ctr: null, cc: [false, false] });
     expect(cleanTray({ tp: 3, cp: [0, 0], vp: [0, 0] }, d)).toMatchObject({ init: null, turn: null, ca: [], ctr: null, cc: [false, false] });   // a game from before the tracker
+  });
+});
+
+describe('the roll-off in the dice boxes', () => {
+  const die = (n, v = 3, label = "", rerolled = []) => ({ dice: [v], n, label, rerolled });
+  const run = (mem, tp, trays) => rollOff(mem, tp, trays);
+  it('dice lying there when the turning point began are not a roll-off', () => {
+    let r = run(freshRollOff(), 1, [die(4), die(7)]);
+    expect(r.show).toBe(false);
+    r = run(r.mem, 1, [die(5), die(7)]);                 // one side alone
+    expect(r.show).toBe(false);
+    r = run(r.mem, 1, [die(5), die(8)]);
+    expect(r.show).toBe(true);
+    expect(run(r.mem, 2, [die(5), die(8)]).show).toBe(false);   // the next turning point: an old roll again
+  });
+  it('after a pair, one side throwing again alone is not paired with the other side\'s old die', () => {
+    let r = run(freshRollOff(), 1, [die(0), die(0)]);
+    r = run(r.mem, 1, [die(1, 2), die(1, 2)]);           // 2 v 2, a tie
+    expect(r.show).toBe(true);
+    r = run(r.mem, 1, [die(2, 6), die(1, 2)]);           // side 0 throws a fresh die
+    expect(r.show).toBe(false);
+    expect(run(r.mem, 1, [die(3, 5), die(1, 2)]).show).toBe(false);   // and again: still waiting
+    r = run(r.mem, 1, [die(2, 6), die(2, 4)]);           // now side 1 has thrown too
+    expect(r.show).toBe(true);
+    expect(run(r.mem, 1, [die(2, 6), die(2, 4)]).show).toBe(true);    // drawn again, nothing rolled
+  });
+  it('a side re-rolling its own die keeps the pair', () => {
+    let r = run(freshRollOff(), 1, [die(0), die(0)]);
+    r = run(r.mem, 1, [die(1, 2), die(1, 5)]);
+    r = run(r.mem, 1, [die(2, 6, "", [0]), die(1, 5)]);
+    expect(r.show).toBe(true);
+  });
+  it('dice rolled for something else are not a roll-off', () => {
+    let r = run(freshRollOff(), 2, [die(0), die(0)]);
+    expect(run(r.mem, 2, [die(1, 4, "Gunner shoots"), die(1, 5, "Trooper saves")]).show).toBe(false);
+    expect(run(r.mem, 2, [die(1, 4, ROLL_OFF), die(1, 5, ROLL_OFF)]).show).toBe(true);
+    expect(run(r.mem, 2, [{ dice: [4, 4], n: 1, label: "", rerolled: [] }, die(1, 5)]).show).toBe(false);   // two dice
+  });
+});
+
+describe('an operative taken off the roster', () => {
+  it('takes its counteract with it: a new operative with its id starts clean', () => {
+    const t = { ...freshTray(), init: 0, turn: 0, ca: ["A1", "A2"], ctr: "A2" };
+    forgetOp(t, { id: "A2", team: 0 });
+    expect(t).toMatchObject({ ca: ["A1"], ctr: null, turn: 1 });   // the go passes back
+    forgetOp(t, { id: "B3", team: 1 });                             // not counteracting: the go stays
+    expect(t).toMatchObject({ ca: ["A1"], ctr: null, turn: 1 });
   });
 });

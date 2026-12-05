@@ -415,6 +415,12 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   expect(await t()).toMatchObject({ tp: 2, init: null, prev: 1, cp: [4, 4], ca: [] });
   await bar.locator('[data-turn="init"][data-s="0"]').click();
   expect((await t()).cp).toEqual([4, 5]);
+  // deciding it again after the extra CP is spent never hands that CP out a second time
+  await kz(page, () => { skirmishtable.tray.cp[1] = 0; skirmishtable.renderAll(); });
+  await bar.locator('[data-turn="reinit"]').click();
+  expect((await t()).cp).toEqual([4, -1]);
+  await bar.locator('[data-turn="init"][data-s="0"]').click();
+  expect((await t()).cp).toEqual([4, 0]);
 });
 
 test('a Fall Back needs 2AP and no Reposition or Charge before it; Other action needs an AP', async ({ page }) => {
