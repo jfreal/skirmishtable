@@ -301,6 +301,25 @@ obscured penalty, and rolls the cover save when `save`.
 `visibilityPolygon(x, y)` casts 720 rays to the first wall or heavy cell (or the board edge) for
 the shadow overlay.
 
+## Dice and weapon rules (`engine/dice.js`)
+
+`shootRoll` and `fightRoll` work a whole Shoot or Fight out from a stream of D6 (`die`), with
+no choices left to a player, so two browsers given the same dice get the same result (online
+play checks this, `net/fairdice.js`). The order the dice are taken in is fixed: attack dice,
+their re-rolls in dice order, then defence dice; in a fight, the attacker's dice then the
+defender's.
+
+A weapon's rules are strings (`rules: ["Lethal 5+", "Rending"]` in `config.js`), read by
+`wr(rules, name)`. `rollAttack` applies, in this order: Accurate (dice kept as hits, two at
+most with a Vantage Point's), one re-roll rule (Relentless, else Ceaseless, else Balanced),
+Lethal when counting crits, then Severe, or else Punishing and then Rending (none of the three
+on an obscured shot, which keeps no crit). `shootRoll` then
+applies the obscured penalty, Piercing or Piercing Crits (fewer defence dice), Saturate (no
+cover save) and Devastating (damage per crit before the saves). `fightRoll` adds Shock. Where
+the rules give the player a choice, the engine takes the one that is best on the dice (the
+first miss for Balanced, the most common miss for Ceaseless). Each rule that changed
+something adds a note to the log line. Rules the dice don't know are only shown.
+
 ## Engagement range and charges (`engine/engage.js`)
 
 Two enemy operatives are engaged when their bases are within control range (Kill Team 1″,
@@ -487,6 +506,7 @@ materials) plays them on out-of-step waves with a phase per operative. A loop dr
     who may counteract, the counteract's move cap, kill grades
   - valid shots on small test boards under all three rulesets: heavy vs light, the cover
     distance, the 2" void, Conceal, and the attacker's choice of base point
+  - weapon rules on given dice: each rule alone, the ones that exclude each other, shots and fights
   - the BSON and Gallowdark importers, on the real Workshop saves (`npm run fetch:saves`
     downloads them into the git-ignored `cache/`; without them those tests skip)
 - `tests/e2e` (Playwright, built page) drives a real mouse: drag into a nook, climb with its
