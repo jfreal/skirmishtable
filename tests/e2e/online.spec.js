@@ -137,3 +137,51 @@ test("a guest's Undo can't take back the host's Crit Op", async ({ context }) =>
   await expect(host.locator('#opcrit')).toHaveValue('2');
   expect(errors).toEqual([]);
 });
+
+test('a tape measure shows on the other table, and place by hand moves the model for both', async ({ context }) => {
+  const errors = [];
+  const host = await context.newPage(), guest = await context.newPage();
+  for (const p of [host, guest]) p.on('pageerror', e => errors.push(e.message));
+  const click = async (page, x, y) => {
+    const p = await page.evaluate(([x, y]) => { const q = new DOMPoint(x * 32, y * 32).matrixTransform(document.getElementById('board').getScreenCTM()); return { x: q.x, y: q.y }; }, [x, y]);
+    await page.mouse.click(p.x, p.y);
+  };
+
+  await host.goto('/?net=local&deploy=zones');   // drop zones: open table where the test clicks
+  await host.getByRole('button', { name: 'Host a game' }).click();
+  await guest.goto(await host.locator('#netlink').inputValue());
+  await expect(guest.locator('#netbox')).toContainText('you: Slate');
+  for (const p of [host, guest]) await p.locator('#view2d').click();
+
+  // the host measures: the guest sees the tape in the host's colour, live
+  await host.bringToFront();
+  await host.locator('#rulerbtn').click();
+  await click(host, 10, 12); await click(host, 14, 12);
+  await expect(guest.locator('#board g[data-tape="peer"] text[data-tape-total]')).toHaveAttribute('data-tape-total', '4.0');
+  await expect(guest.locator('#board g[data-tape="mine"]')).toHaveCount(0);
+  // it is not part of the game: nothing to undo, and it goes when the host stops measuring
+  expect(await host.evaluate(() => 'tape' in skirmishtable.state && !JSON.stringify(skirmishtable.world.OPS).includes('pts'))).toBe(true);
+  await host.keyboard.press('Escape');
+  await expect(guest.locator('#board g[data-tape="peer"]')).toHaveCount(0);
+
+  // the guest places its own operative by hand: the host's table follows, and the log says how
+  await guest.bringToFront();
+  await guest.locator('#rulerbtn').click();
+  await click(guest, 24.8, 1.2);                 // B1, in its drop zone
+  await click(guest, 27.5, 1.5);
+  await guest.keyboard.press('Enter');
+  await expect(host.locator('#board g[data-tape="peer"] circle[data-tape-ghost]')).toHaveCount(1);
+  await guest.locator('#placebtn').click();
+  await expect.poll(() => opX(host, 'B1')).toBeCloseTo(27.5, 1);
+  await expect(host.locator('#log')).toContainText('placed by hand');
+  await expect(host.locator('#board g[data-tape="peer"]')).toHaveCount(0);
+  // the host can't place the guest's operative
+  await host.bringToFront();
+  await host.locator('#rulerbtn').click();
+  await click(host, 27.5, 1.5); await click(host, 27.5, 4);
+  await host.keyboard.press('Enter');
+  await expect(host.locator('#board text[data-tape-total]')).toHaveAttribute('data-tape-total', '2.5');
+  await expect(host.locator('#placebtn')).toBeHidden();
+
+  expect(errors).toEqual([]);
+});

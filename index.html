@@ -28,7 +28,7 @@
   <div class="boardwrap">
     <div class="viewbar">
       <button id="view3d" class="mini active" title="The table in 3D — scanned TTS terrain where available. Drag operatives to move them; drag the table to orbit.">3D table</button>
-      <button id="view2d" class="mini" title="Top-down map with the ruler and line-of-sight shadows">2D map</button>
+      <button id="view2d" class="mini" title="Top-down map with line-of-sight shadows">2D map</button>
       <button id="view3dtop" class="mini" style="display:none" title="Look straight down at the table (click again for the angled view)">Top-down</button>
       <span id="ringpick" class="ringpick" style="display:none" title="Base ring styles to try: for ready operatives, and for the active one (selected or mid-activation)">
         <label>Ready <select id="ringready"></select></label>
@@ -43,8 +43,9 @@
       <span class="foldonly">
         <button class="mini" data-press="endtp" title="Ready all operatives, next turning point">End TP</button>
         <button class="mini" data-press="undo" title="Undo last committed action">Undo</button>
-        <button class="mini" data-press="rulerbtn" title="Free measurement: click two points">Ruler</button>
+        <button class="mini" data-press="rulerbtn" title="Tape measure: click a start, then each corner. The other player sees it.">Measure</button>
       </span>
+      <button id="placebtn" class="mini active" style="display:none" title="Put this operative where its tape ends. No rules check and no AP spent: for the calls you make between you.">Place here</button>
       <span class="hint" id="v3dnote"></span>
       <button id="loadtts" class="mini" style="display:none" title="Download the exact Tabletop Simulator scans and textures from the Steam Workshop CDN into this browser. This site doesn't host them.">Load from Steam</button>
     </div>
@@ -82,7 +83,7 @@
         <button class="mini" id="endtp" title="Ready all operatives, next turning point">End TP</button>
         <button class="mini" id="undo" title="Undo last committed action">Undo</button>
         <button class="mini" id="reset">Reset</button>
-        <button class="mini" id="rulerbtn" title="Free measurement: click two points">Ruler</button>
+        <button class="mini" id="rulerbtn" title="Tape measure: click a start, then each corner. The other player sees it.">Measure</button>
       </div>
     </div>
 

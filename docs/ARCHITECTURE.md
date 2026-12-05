@@ -390,6 +390,14 @@ swaps in a board picker that intersects the pointer ray with the table plane. Th
 unchanged; `sync3DOverlay()` draws its result (ribbons per increment, climb arcs, ghost, label)
 and the current sight cone. `boardToScreen(x, y, z)` projects board inches for the browser tests.
 
+**Tape measure.** `engine/measure.js` is the pure half: a tape is clicked points plus the ids of
+the operatives it starts and ends on, and `tapeView()` turns it into legs, a total and the ghost
+base (edge to edge when it ends on a base, via `gap3`; one decimal, rounded up). `ui/tape.js`
+turns clicks, pointer moves and keys from either view into that tape and holds "place by hand".
+Tapes draw in their own layer (`renderTapes()` in `ui/board.js`, `sync3DTapes()` here), so a
+tape following the pointer redraws nothing else. The 3D view picks any floor under the pointer
+for it (`groundPick(ev, false)`), not only one the moving base fits on.
+
 **Exact models.** When `models/manifest.json` exists (built by `tools/model_pack.py`),
 `view3d/models.js` draws every object of a Volkus layout bag as TTS models it: full-resolution
 mesh, original texture, TTS tint, and the object's full transform. The bag items carry the TTS
