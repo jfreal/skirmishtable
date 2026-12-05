@@ -169,7 +169,8 @@ export function cleanTray(t, d) {
   const seat = v => v === 0 || v === 1 ? v : null;
   const ca = Array.isArray(t.ca) ? [...new Set(t.ca.filter(id => opTeam(id) !== null))].slice(0, 2 * MAX_SIDE) : [];
   return { tp: num(t.tp, d.tp), cp: pair(t.cp, d.cp), vp: pair(t.vp, d.vp),
-           init: seat(t.init), prev: seat(t.prev), turn: seat(t.turn), ca, ctr: opTeam(t.ctr) !== null ? t.ctr : null };
+           init: seat(t.init), prev: seat(t.prev), turn: seat(t.turn), ca, ctr: opTeam(t.ctr) !== null ? t.ctr : null,
+           cc: [0, 1].map(s => Array.isArray(t.cc) && t.cc[s] === true) };
 }
 export function cleanMinis(sides, teamIds) {
   return [0, 1].map(i => {

@@ -319,10 +319,11 @@ itself still deploys into the drop zones, so the headless tests are unaffected.
 ## The turn sequence (`engine/turn.js`)
 
 The battle tray is one plain object, owned by `engine/turn.js` and shared online like the
-operatives: `{tp, cp, vp, init, prev, turn, ca, ctr}`. `init` is the side with initiative
+operatives: `{tp, cp, vp, init, prev, turn, ca, ctr, cc}`. `init` is the side with initiative
 (null while the Strategy phase's roll-off is open), `prev` the side that had it in the turning
 point before, `turn` the side whose go it is, `ca` the ids of operatives that have counteracted
-this turning point and `ctr` the one counteracting now. The counteract state is in the tray
+this turning point, `ctr` the one counteracting now and `cc` a flag per side: its team
+counteracts on Conceal too. The counteract state is in the tray
 and not on the operatives because share links pack operatives by position (`OP_KEYS` in
 `net/link.js`).
 
@@ -330,14 +331,18 @@ and not on the operatives because share links pack operatives by position (`OP_K
 after an undo, an operative going down or a player acting out of turn:
 
 - **strategy**: nobody has initiative. The turn bar (`#hudturn`, drawn by `ui/hud.js`) asks
-  who has it. One die in each dice box is read as the roll-off (`rollOffWinner`: higher
-  decides, a tie goes to the side without initiative last time); dice left from before the
-  turning point began are ignored. Choosing a side gives the other side the extra CP
+  who has it. One die in each dice box is shown as the roll-off, "before modifiers"; dice
+  left from before the turning point began are ignored. The app never reads a winner off
+  the dice, because teams have cards and abilities that change the roll. It only says who a
+  tie goes to (`tieGoesTo`: the side without initiative last time). Choosing a side gives the other side the extra CP
   (`setInitiative` in `ui/panels.js`).
 - **firefight / activate**: the bar says whose go it is and how many are ready a side. Ending
   an activation passes the go.
 - **firefight / counteract**: the side to go has nobody ready and the other side has. The bar
-  offers its expended operatives on Engage that haven't counteracted yet, and Pass. A
+  offers its expended operatives on Engage that haven't counteracted yet, and Pass. Teams
+  differ on the order, so the bar has a tick box per side, "counteracts on Conceal too"
+  (`tray.cc`, `setCounterConceal`); a side passed over with only Conceal operatives left
+  still gets the tick box (`held` on the status). A
   counteracting operative gets the ruleset's AP for one action; `counterCap` (used by the
   ruleset's `moves.*.allow`) caps its move. The action ends the counteract by itself
   (`afterAction`).

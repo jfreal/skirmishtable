@@ -354,7 +354,16 @@ export function clearInitiative() {
   logLine("Initiative cleared: decide it again.");
   renderAll();
 }
-// Counteract: an expended operative on Engage takes one free action, moving 2″ at most.
+// A team rule the players set: this side's operatives may counteract on Conceal too.
+export function setCounterConceal(side, on) {
+  if (!RULES.turn || (side !== 0 && side !== 1) || !mayControl({ team: side })) return;
+  snapshot();
+  tray.cc = [0, 1].map(s => s === side ? !!on : !!(tray.cc && tray.cc[s]));
+  logLine(`<b>${TEAMNAME[side]}</b> ${on ? "counteracts on Conceal too" : "counteracts on Engage only"}.`);
+  renderAll();
+}
+// Counteract: an expended operative (on Engage, unless its side counteracts on Conceal too)
+// takes one free action, moving 2″ at most.
 export function canCounteract(op) {
   const st = turnNow();
   return !!st && st.kind === "counteract" && st.can.includes(op);

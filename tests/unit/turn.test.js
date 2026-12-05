@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, rollOffWinner, startCP, tray, turnStatus } from '../../src/engine/turn.js';
+import { counteractors, cpGain, counterCap, freshTray, killGrade, killThresholds, readyOps, startCP, tieGoesTo, tray, turnStatus } from '../../src/engine/turn.js';
 import killteam from '../../src/rules/killteam.js';
 import { cleanTray } from '../../src/net/protocol.js';
 
@@ -7,12 +7,10 @@ const T = killteam.turn, K = killteam.killOp;
 const op = (id, ready = true, order = "engage", alive = true) => ({ id, team: id[0] === "A" ? 0 : 1, ready, order, alive, move: 6, wounds: 10, maxW: 10 });
 
 describe('initiative and CP', () => {
-  it('the higher die decides; a tie goes to the side without initiative last time', () => {
-    expect(rollOffWinner(5, 3)).toBe(0);
-    expect(rollOffWinner(2, 6, 1)).toBe(1);
-    expect(rollOffWinner(4, 4, 0)).toBe(1);
-    expect(rollOffWinner(4, 4, 1)).toBe(0);
-    expect(rollOffWinner(4, 4, null)).toBe(null);   // nobody had it yet: roll again
+  it('a tie goes to the side without initiative last time; the dice pick nobody', () => {
+    expect(tieGoesTo(0)).toBe(1);
+    expect(tieGoesTo(1)).toBe(0);
+    expect(tieGoesTo(null)).toBe(null);   // nobody had it yet
   });
   it('3CP each before the first activation, then 1 with initiative and 2 without', () => {
     expect(startCP(T)).toBe(3);
@@ -41,10 +39,23 @@ describe('whose go it is', () => {
     expect(st).toMatchObject({ kind: "counteract", side: 0 });
     expect(st.can.map(o => o.id)).toEqual(["A1"]);       // A2 is on Conceal
     expect(counteractors(ops, { ...t, ca: ["A1"] }, 0)).toEqual([]);
-    // nobody left to counteract with: the other side just carries on
-    expect(turnStatus(ops, { ...t, ca: ["A1"] })).toMatchObject({ kind: "activate", side: 1 });
+    // nobody left to counteract with: the other side just carries on. A2 is held back
+    // only by its order, so the turn bar can still offer the team's tick box
+    expect(turnStatus(ops, { ...t, ca: ["A1"] })).toMatchObject({ kind: "activate", side: 1, held: 0 });
+    expect(turnStatus(ops, { ...t, ca: ["A1", "A2"] }).held).toBe(undefined);
     // a ruleset without orders doesn't ask for Engage
     expect(counteractors(ops, t, 0, false).map(o => o.id)).toEqual(["A1", "A2"]);
+  });
+  it('a side that counteracts on Conceal too is offered any expended operative', () => {
+    const ops = [op("A1", false), op("A2", false, "conceal"), op("B1"), op("B2", false, "conceal")];
+    const t = { ...freshTray(), init: 0, turn: 0, cc: [true, false] };
+    expect(turnStatus(ops, t).can.map(o => o.id)).toEqual(["A1", "A2"]);
+    expect(counteractors(ops, { ...t, ca: ["A2"] }, 0).map(o => o.id)).toEqual(["A1"]);   // still once each
+    // the other side didn't tick it: its Conceal operative stays out
+    ops[0].ready = true; ops[2].ready = false;
+    expect(counteractors(ops, t, 1).map(o => o.id)).toEqual(["B1"]);
+    expect(counteractors(ops, { ...t, cc: [true, true] }, 1).map(o => o.id)).toEqual(["B1", "B2"]);
+    expect(counteractors(ops, { ...t, cc: undefined }, 1).map(o => o.id)).toEqual(["B1"]);   // a tray from before the tick box
   });
   it('no counteract while the side still has someone ready, or once the enemy has nobody ready', () => {
     expect(counteractors([op("A1"), op("A2", false), op("B1")], freshTray(), 0)).toEqual([]);
@@ -99,12 +110,12 @@ describe('the Kill Op', () => {
 describe('the tray from another browser', () => {
   const d = freshTray();
   it('keeps the turn sequence in its known shapes', () => {
-    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2", "A1"], ctr: "B2" }, d))
-      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2"], ctr: "B2" });
+    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2", "A1"], ctr: "B2", cc: [false, true] }, d))
+      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: 1, prev: 0, turn: 0, ca: ["A1", "B2"], ctr: "B2", cc: [false, true] });
   });
   it('drops junk', () => {
-    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 7, prev: "x", turn: "A", ca: ["<b>", 3, "Z9"], ctr: {} }, d))
-      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: null, prev: null, turn: null, ca: [], ctr: null });
-    expect(cleanTray({ tp: 3, cp: [0, 0], vp: [0, 0] }, d)).toMatchObject({ init: null, turn: null, ca: [], ctr: null });   // a game from before the tracker
+    expect(cleanTray({ tp: 2, cp: [1, 4], vp: [0, 2], init: 7, prev: "x", turn: "A", ca: ["<b>", 3, "Z9"], ctr: {}, cc: ["yes", 1] }, d))
+      .toEqual({ tp: 2, cp: [1, 4], vp: [0, 2], init: null, prev: null, turn: null, ca: [], ctr: null, cc: [false, false] });
+    expect(cleanTray({ tp: 3, cp: [0, 0], vp: [0, 0] }, d)).toMatchObject({ init: null, turn: null, ca: [], ctr: null, cc: [false, false] });   // a game from before the tracker
   });
 });

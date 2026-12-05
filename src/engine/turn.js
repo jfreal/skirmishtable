@@ -13,23 +13,22 @@
  *   turn  the side whose go it is (to activate, or to counteract); null = not tracked
  *   ca    ids of the operatives that have counteracted this turning point
  *   ctr   id of the operative counteracting right now, or null
+ *   cc    per side: its operatives may counteract on a Conceal order too (a team rule; the
+ *         players tick it)
  */
-export const freshTray = (cp = 3) => ({ tp: 1, cp: [cp, cp], vp: [0, 0], init: null, prev: null, turn: null, ca: [], ctr: null });
+export const freshTray = (cp = 3) => ({ tp: 1, cp: [cp, cp], vp: [0, 0], init: null, prev: null, turn: null, ca: [], ctr: null, cc: [false, false] });
 export const tray = freshTray();
-export const exportTray = (t = tray) => ({ tp: t.tp, cp: [...t.cp], vp: [...t.vp], init: t.init, prev: t.prev, turn: t.turn, ca: [...t.ca], ctr: t.ctr });
+export const exportTray = (t = tray) => ({ tp: t.tp, cp: [...t.cp], vp: [...t.vp], init: t.init, prev: t.prev, turn: t.turn, ca: [...t.ca], ctr: t.ctr, cc: [0, 1].map(s => !!(t.cc && t.cc[s])) });
 // CP on the table before the first activation: what set-up gives plus the first turning point's
 export const startCP = T => T ? T.cp.setup + T.cp.first : 3;
 
 const side = v => v === 0 || v === 1;
 export const readyOps = (ops, s) => ops.filter(o => o.alive && o.team === s && o.ready);
 
-// A roll-off of one die each, [a, b]. The side that rolled higher decides who has
-// initiative; a tie goes to the side that did not have it last time (`prev`). Null: a tie
-// with nobody to give it to, so roll again.
-export function rollOffWinner(a, b, prev = null) {
-  if (a !== b) return a > b ? 0 : 1;
-  return side(prev) ? 1 - prev : null;
-}
+// The app never reads a winner off the roll-off dice: teams have cards and abilities that
+// change the roll, and the app doesn't know them. It only knows who a tie goes to: the side
+// that did not have initiative last time (`prev`). Null: nobody had it yet.
+export const tieGoesTo = prev => side(prev) ? 1 - prev : null;
 // CP each side gains in the Strategy phase of turning point `tp`, given who has initiative:
 // the same for both in the first, more for the side without initiative after that.
 export function cpGain(tp, init, T) {
@@ -37,11 +36,13 @@ export function cpGain(tp, init, T) {
 }
 
 // Operatives of side s that may counteract now: only when every operative of s is expended
-// and the other side still has one ready. An expended one qualifies if it is on Engage (in
-// rulesets with orders) and hasn't counteracted this turning point.
+// and the other side still has one ready. An expended one qualifies if it hasn't counteracted
+// this turning point and, in rulesets with orders, is on Engage. Teams differ on that last
+// part, so a side can switch it off (`t.cc`): then any order will do.
 export function counteractors(ops, t, s, orders = true) {
   if (readyOps(ops, s).length || !readyOps(ops, 1 - s).length) return [];
-  return ops.filter(o => o.alive && o.team === s && !o.ready && (!orders || o.order === "engage") && !t.ca.includes(o.id));
+  const any = !orders || !!(t.cc && t.cc[s]);
+  return ops.filter(o => o.alive && o.team === s && !o.ready && (any || o.order === "engage") && !t.ca.includes(o.id));
 }
 // A counteracting operative's moves are capped (Kill Team: 2″), whatever its Move is.
 export const counterCap = (op, v, max) => tray.ctr === op.id ? Math.min(v, max) : v;
@@ -53,7 +54,8 @@ export const counterCap = (op, v, max) => tray.ctr === op.id ? Math.min(v, max) 
 //   { phase: "firefight", kind: "counteract", side, can }      side has none ready: may counteract with one of `can`, or pass
 //   { phase: "firefight", kind: "counteracting", side, op }    op is counteracting now
 //   { phase: "end" }                               everyone is expended
-// `left` (ready operatives per side) rides along on all of them.
+// `left` (ready operatives per side) rides along on all of them. `held` on an "activate": the
+// side that was passed over because all it has left to counteract with is on Conceal.
 export function turnStatus(ops, t, orders = true) {
   const left = [0, 1].map(s => readyOps(ops, s).length);
   if (!side(t.init)) return { phase: "strategy", left };
@@ -64,7 +66,9 @@ export function turnStatus(ops, t, orders = true) {
   if (left[s]) return { phase: "firefight", kind: "activate", side: s, left };
   const can = counteractors(ops, t, s, orders);
   if (can.length) return { phase: "firefight", kind: "counteract", side: s, can, left };
-  return { phase: "firefight", kind: "activate", side: 1 - s, left };   // nothing s can do: the other side carries on
+  // nothing s can do: the other side carries on
+  const held = counteractors(ops, { ...t, cc: [true, true] }, s, orders).length > 0;
+  return { phase: "firefight", kind: "activate", side: 1 - s, left, ...(held ? { held: s } : {}) };
 }
 
 /* ---------- the Kill Op ---------- */

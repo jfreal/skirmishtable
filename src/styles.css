@@ -305,6 +305,9 @@ button.hsq.sel { outline: 2px solid #fff; outline-offset: 2px; }
 .hturn.go0 { border-color: #e0672f; } .hturn.go1 { border-color: #5b93a6; }
 .hturn button.mini { padding: 1px 8px; }
 .hturn .htroll { color: #e8e2d8; }
+.hturn .httie { color: #9a9184; font-size: 11px; }
+.hturn .htcc { display: inline-flex; align-items: center; gap: 4px; color: #9a9184; font-size: 11px; cursor: pointer; }
+.hturn .htcc input { margin: 0; }
 .hturn button.htinit { background: none; border: none; color: #9a9184; padding: 0 2px; cursor: pointer; font-size: 11px; }
 .hturn button.htinit:hover { color: #e8e2d8; }
 .hudbot { bottom: 10px; display: flex; justify-content: center; }

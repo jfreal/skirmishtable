@@ -365,6 +365,11 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   const t = () => kz(page, () => ({ ...skirmishtable.tray }));
   await expect(bar).toContainText('who has initiative');
   expect((await t()).cp).toEqual([3, 3]);
+  // the roll-off shows the dice and picks nobody: the players have modifiers the app doesn't know
+  await bar.locator('[data-turn="roll"]').click();
+  await expect(bar.locator('.htroll')).toContainText('before modifiers');
+  await expect(bar).not.toContainText('decides');
+  expect((await t()).init).toBe(null);
   await bar.locator('[data-turn="init"][data-s="1"]').click();
   await expect(bar).toContainText('to activate · 6 v 6 ready');
   expect(await t()).toMatchObject({ init: 1, turn: 1, cp: [3, 3] });
@@ -375,12 +380,30 @@ test('the turn bar: initiative, whose go it is, a counteract, the next turning p
   });
   await expect(bar).toContainText('counteract with');
   await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // not B2: it is on Conceal
+  // unless its team counteracts on Conceal too: a tick box, per side
+  await bar.locator('[data-turn="cc"][data-s="1"]').check();
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(6);
+  expect((await t()).cc).toEqual([false, true]);
+  await bar.locator('[data-turn="cc"][data-s="1"]').uncheck();
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);
   await bar.locator('[data-turn="ctr"][data-oid="B1"]').click();
   await expect(bar).toContainText('counteracts with');
   expect(await kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'B1'); return [o.ap, skirmishtable.rules.RULES.moves.primary.allow(o)]; })).toEqual([1, 2]);
   await bar.locator('[data-turn="ctrdone"]').click();
   await expect(bar).toContainText('to activate');
   expect(await t()).toMatchObject({ turn: 0, ca: ['B1'], ctr: null });
+  // a side passed over because all it has left is on Conceal still gets its tick box
+  await kz(page, () => {
+    for (const o of skirmishtable.world.OPS) if (o.team === 1) o.order = 'conceal';
+    skirmishtable.tray.turn = 1; skirmishtable.renderAll();
+  });
+  await expect(bar).toContainText('to activate');
+  await expect(bar).toContainText('nobody on Engage to counteract with');
+  await bar.locator('[data-turn="cc"][data-s="1"]').check();
+  await expect(bar).toContainText('counteract with');
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // all but B1, which has had its counteract
+  await bar.locator('[data-turn="pass"]').click();
+  await expect(bar).toContainText('to activate');
   // everyone expended: End TP opens the next Strategy phase; the side without initiative gains more CP
   await kz(page, () => { for (const o of skirmishtable.world.OPS) o.ready = false; skirmishtable.renderAll(); });
   await bar.locator('[data-turn="endtp"]').click();

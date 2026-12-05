@@ -29,10 +29,11 @@ export default {
   fallBack: { ap: 2 },                   // moving away from an enemy within control range costs this many AP; not in an activation with a Reposition or Charge
   // The turn sequence (engine/turn.js). CP: `setup` before the battle, `first` each in turning
   // point 1, then `init` for the side with initiative and `other` for the side without.
-  // A tied initiative roll-off goes to the side that didn't have initiative last time.
+  // A tied initiative roll-off goes to the side that didn't have initiative last time; the
+  // app shows the dice and never picks the winner (teams have their own modifiers).
   // Counteract: with no ready operative left while the enemy has some, an expended operative
   // on Engage may take one action of `ap` AP for free, once per turning point (its moves are
-  // capped at COUNTER_MOVE).
+  // capped at COUNTER_MOVE). Some teams counteract on Conceal too: a tick box per side.
   turn: { points: 4, cp: { setup: 2, first: 1, init: 1, other: 2 }, counteract: { ap: 1, move: COUNTER_MOVE } },
   // Kill Op: 1VP per kill grade, grade g of 5 at that share of the enemy's starting operatives
   // (rounded; teams count as 5 to 14), and `bonus` VP at the end for the higher grade.
