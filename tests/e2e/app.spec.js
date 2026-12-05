@@ -360,6 +360,105 @@ test('the Miniatures panel adds and removes operatives, and undo brings one back
   await expect(page.locator('#minis .minipick[data-op="B7"]')).toHaveValue(String(b7.pick));
 });
 
+test('the turn bar: initiative, whose go it is, a counteract, the next turning point', async ({ page }) => {
+  const bar = page.locator('#hudturn');
+  const t = () => kz(page, () => ({ ...skirmishtable.tray }));
+  await expect(bar).toContainText('who has initiative');
+  expect((await t()).cp).toEqual([3, 3]);
+  // the roll-off shows the dice and picks nobody: the players have modifiers the app doesn't know
+  await bar.locator('[data-turn="roll"]').click();
+  await expect(bar.locator('.htroll')).toContainText('before modifiers');
+  await expect(bar).not.toContainText('decides');
+  expect((await t()).init).toBe(null);
+  await bar.locator('[data-turn="init"][data-s="1"]').click();
+  await expect(bar).toContainText('to activate · 6 v 6 ready');
+  await expect(bar.locator('.htfc')).toHaveText('no counteracts to come');
+  expect(await t()).toMatchObject({ init: 1, turn: 1, cp: [3, 3] });
+  // side B has nobody ready: one of its expended operatives on Engage may counteract
+  await kz(page, () => {
+    for (const o of skirmishtable.world.OPS) if (o.team === 1) { o.ready = false; o.order = o.id === 'B2' ? 'conceal' : 'engage'; }
+    skirmishtable.renderAll();
+  });
+  await expect(bar).toContainText('counteract with');
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // not B2: it is on Conceal
+  // the forecast: a chance before each of the other side's 6 activations, 5 operatives able
+  await expect(bar.locator('.htfc')).toContainText('up to 5 counteracts to come for');
+  await expect(bar.locator('.htfc')).toContainText('(6 goes, 5 able)');
+  // unless its team counteracts on Conceal too: a tick box, per side
+  await bar.locator('[data-turn="cc"][data-s="1"]').check();
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(6);
+  expect((await t()).cc).toEqual([false, true]);
+  await bar.locator('[data-turn="cc"][data-s="1"]').uncheck();
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);
+  await bar.locator('[data-turn="ctr"][data-oid="B1"]').click();
+  await expect(bar).toContainText('counteracts with');
+  expect(await kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'B1'); return [o.ap, skirmishtable.rules.RULES.moves.primary.allow(o)]; })).toEqual([1, 2]);
+  await bar.locator('[data-turn="ctrdone"]').click();
+  await expect(bar).toContainText('to activate');
+  expect(await t()).toMatchObject({ turn: 0, ca: ['B1'], ctr: null });
+  // a side passed over because all it has left is on Conceal still gets its tick box
+  await kz(page, () => {
+    for (const o of skirmishtable.world.OPS) if (o.team === 1) o.order = 'conceal';
+    skirmishtable.tray.turn = 1; skirmishtable.renderAll();
+  });
+  await expect(bar).toContainText('to activate');
+  await expect(bar).toContainText('nobody on Engage to counteract with');
+  await bar.locator('[data-turn="cc"][data-s="1"]').check();
+  await expect(bar).toContainText('counteract with');
+  await expect(bar.locator('[data-turn="ctr"]')).toHaveCount(5);   // all but B1, which has had its counteract
+  await bar.locator('[data-turn="pass"]').click();
+  await expect(bar).toContainText('to activate');
+  // everyone expended: End TP opens the next Strategy phase; the side without initiative gains more CP
+  await kz(page, () => { for (const o of skirmishtable.world.OPS) o.ready = false; skirmishtable.renderAll(); });
+  await bar.locator('[data-turn="endtp"]').click();
+  await expect(bar).toContainText('TP 2 · Strategy phase');
+  expect(await t()).toMatchObject({ tp: 2, init: null, prev: 1, cp: [4, 4], ca: [] });
+  await bar.locator('[data-turn="init"][data-s="0"]').click();
+  expect((await t()).cp).toEqual([4, 5]);
+  // deciding it again after the extra CP is spent never hands that CP out a second time
+  await kz(page, () => { skirmishtable.tray.cp[1] = 0; skirmishtable.renderAll(); });
+  await bar.locator('[data-turn="reinit"]').click();
+  expect((await t()).cp).toEqual([4, -1]);
+  await bar.locator('[data-turn="init"][data-s="0"]').click();
+  expect((await t()).cp).toEqual([4, 0]);
+});
+
+test('a Fall Back needs 2AP and no Reposition or Charge before it; Other action needs an AP', async ({ page }) => {
+  await to2D(page);
+  await place(page, 'A2', 10.71, 7.48);
+  // an enemy in base contact: A2 starts within its control range
+  await kz(page, () => {
+    const b = skirmishtable.world.OPS.find(o => o.id === 'B1'); Object.assign(b, { x: 10.71, y: 9.0, alive: true });
+    skirmishtable.renderAll();
+  });
+  const set = (ap, used) => kz(page, ([ap, used]) => { const o = skirmishtable.world.OPS.find(o => o.id === 'A2'); Object.assign(o, { x: 10.71, y: 7.48, ap, used }); skirmishtable.renderAll(); }, [ap, used]);
+  const a2 = () => kz(page, () => { const o = skirmishtable.world.OPS.find(o => o.id === 'A2'); return [+o.x.toFixed(2), +o.y.toFixed(2), o.ap, o.used]; });
+  await set(1, []);
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);
+  expect(await a2()).toEqual([10.71, 7.48, 1, []]);                       // 1AP: refused
+  await set(2, ['charge']);
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);
+  expect(await a2()).toEqual([10.71, 7.48, 2, ['charge']]);               // not after a Charge
+  await set(2, []);
+  await kz(page, () => { skirmishtable.state.moveType = 'charge'; });
+  await drag(page, [10.71, 7.48], [12.05, 4.25]);                           // Charge picked: still a Fall Back
+  expect(await a2()).toEqual([12.05, 4.25, 0, ['reposition', 'fallback']]);
+  await expect(page.locator('#log p').first()).toContainText('falls back');
+  // after a Fall Back only a Dash is left, whichever move is picked
+  await kz(page, () => { skirmishtable.world.OPS.find(o => o.id === 'B1').alive = false; });
+  for (const pick of ['charge', 'reposition']) {
+    await set(1, ['reposition', 'fallback']);
+    await kz(page, pick => { skirmishtable.state.moveType = pick; }, pick);
+    const during = await drag(page, [10.71, 7.48], [12.05, 4.25]);
+    expect(during.total).toBeLessThanOrEqual(3);                            // a Dash's reach, not a Reposition's or a Charge's
+    expect((await a2()).slice(2)).toEqual([0, ['reposition', 'fallback', 'dash']]);   // the Dash is spent, and its AP
+  }
+  await set(0, ['reposition', 'fallback']);
+  // no AP left: Other action is off
+  await kz(page, () => { skirmishtable.state.sel = skirmishtable.world.OPS.find(o => o.id === 'A2'); skirmishtable.renderAll(); });
+  await expect(page.locator('#otheract')).toBeDisabled();
+});
+
 // The tape measure (Measure button): click a start, click corners; an operative at either
 // end means "to the edge of its base". Bases here are the ruleset's 28mm: 0.551" radius.
 const tapeTotal = page => page.locator('#board text[data-tape-total]');

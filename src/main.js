@@ -14,6 +14,7 @@ import { logLine } from './ui/dom.js';
 import { renderMinis } from './ui/minis.js';
 import { mayControl, mayPlay, maySetUp, net, online, wireNet } from './net/sync.js';
 import { diceTrays, wireDice } from './ui/dicetray.js';
+import { tray } from './engine/turn.js';
 import { wireDiceBox } from './ui/dicebox.js';
 import { wireOps } from './ui/ops.js';
 import { wireHud } from './ui/hud.js';
@@ -60,4 +61,4 @@ if (window.THREE && THREE.OrbitControls) table3d.setView(true);   // the 3D tabl
 
 // Debug/test handle: live views of the engine modules and UI state, for the browser
 // console and the Playwright tests (e.g. skirmishtable.movement.findPath(...)).
-window.skirmishtable = { world, grid, movement, sight, rules, table3d, state, loadMap, useRuleset, renderAll, diceTrays, minis, teams: TTS_TEAMS };
+window.skirmishtable = { world, grid, movement, sight, rules, table3d, state, loadMap, useRuleset, renderAll, diceTrays, tray, minis, teams: TTS_TEAMS };

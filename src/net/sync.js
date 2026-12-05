@@ -21,6 +21,7 @@ import { loadMap, renderRuleButtons } from '../ui/controls.js';
 import { hint, logEl, logHooks, logLine, logRemote } from '../ui/dom.js';
 import { renderMinis } from '../ui/minis.js';
 import { doUndo, refreshSight, snapshot, tray, undoStack } from '../ui/panels.js';
+import { exportTray } from '../engine/turn.js';
 import { minis, onMinisChange, setMinisSides } from '../view3d/units.js';
 import { cleanDiceTrays, cleanMinis, cleanMission, cleanOps, cleanStrings, cleanTape, cleanTray, newRoomCode, parseRoomHash, pickSeat, updateProblem } from './protocol.js';
 import { exportDice, onDiceChange, renderDice, setDiceTray } from '../ui/dicetray.js';
@@ -92,7 +93,7 @@ const mapKey = () => Object.keys(MAPS).find(k => MAPS[k] === MAP) || null;
 const imported = k => /^imp/.test(k || "");
 export function exportGame() {
   return { rules: RULES.id, map: mapKey(), mapName: MAP && MAP.name, ops: OPS,
-           tray: { tp: tray.tp, cp: [...tray.cp], vp: [...tray.vp] }, minis: minis.sides,
+           tray: exportTray(tray), minis: minis.sides,
            dice: exportDice(),
            mission: JSON.parse(JSON.stringify(opsState)) };
 }

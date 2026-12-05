@@ -2,22 +2,23 @@
  * Side panels (operative card, verdict, tray), actions (shoot, fight, undo) and UI state.
  */
 import { state } from '../state.js';
-import { CTRL, TEAMCOL_LT, WPN } from '../config.js';
+import { CTRL, TEAMCOL_LT, TEAMNAME, WPN } from '../config.js';
 import { effHit, fightRoll, isInjured, meleeKey, shootRoll } from '../engine/dice.js';
 import { opGap, opR } from '../engine/geometry.js';
 import { nearestFree, opLayer, useBase } from '../engine/movement.js';
 import { SHOT_KINDS, cannotShoot, judgeShot, shotsFrom } from '../engine/shots.js';
+import { counteractors, cpGain, tray, turnStatus } from '../engine/turn.js';
 import { OPS } from '../engine/world.js';
 import { SHOT_COL, renderAll } from './board.js';
 import { HINT0, fmtDice, hint, logLine } from './dom.js';
 import { RULES, fmtIn, moveSpec } from '../rules/index.js';
-import { mayControl, online } from '../net/sync.js';
+import { mayControl, mayPlay, online } from '../net/sync.js';
 import { showRoll } from './dicetray.js';
 import { fairNote, rollFor } from '../net/roll.js';
 import { renderMinis } from './minis.js';
 
 /* ---------- state / undo / log ---------- */
-export let tray = {tp:1, cp:[3,3], vp:[0,0]};
+export { tray };
 export const undoStack = [];
 // other modules' state that undo restores too ({get, set}; the ops & score panel)
 export const undoExtras = [];
@@ -85,6 +86,8 @@ function doShoot() {
     if (b.wounds === 0) { b.alive = false; line += " — <b>incapacitated!</b>"; }
     else if (isInjured(b)) line += " — injured";
     logLine(line + fairNote(n), r.dmg > 0);
+    afterAction(a);
+    if (!b.alive) endCounteract(b, false);   // shot down in the middle of its counteract: the go passes back
     rolled(n, done);
   });
   if (why) hint(`Can't shoot yet: ${why}.`);
@@ -121,6 +124,8 @@ function doFight() {
     if (!b.alive) line += ` — <b>${b.name} down!</b>`;
     if (!a.alive) line += ` — <b>${a.name} down!</b>`;
     logLine(line + fairNote(n), true);
+    afterAction(a);
+    for (const o of [a, b]) if (!o.alive) endCounteract(o, false);   // down in the middle of its counteract: the go passes back
     rolled(n, done);
   });
   if (why) hint(`Can't fight yet: ${why}.`);
@@ -151,6 +156,7 @@ export function adjustWounds(op, d) {
   if (op.wounds === 0) { op.alive = false; line += " — <b>incapacitated!</b>"; }
   else if (d < 0 && isInjured(op) && !isInjured({ ...op, wounds: op.wounds - d })) line += " — injured";
   logLine(line, d < 0);
+  if (!op.alive) endCounteract(op, false);   // down in the middle of its counteract: the go passes back
   renderAll();
 }
 function woundClass(op) { const f = op.wounds / op.maxW; return f <= 0.25 ? "crit" : f < 0.5 ? "hurt" : ""; }
@@ -169,7 +175,7 @@ export function renderCard() {
   const slot1Used = repoUsed || chargeUsed;
   c.innerHTML = `
     <div class="opname" style="color:${TEAMCOL_LT[state.sel.team]}">${state.sel.id} · ${state.sel.name} <span class="tag">${state.sel.kind}</span>
-      ${inj ? '<span class="tag warn">injured</span>' : ''} ${state.sel.ready ? '' : '<span class="tag">expended</span>'}</div>
+      ${inj ? '<span class="tag warn">injured</span>' : ''} ${tray.ctr === state.sel.id ? '<span class="tag warn">counteracting</span>' : state.sel.ready ? '' : '<span class="tag">expended</span>'}</div>
     <div class="stats">
       <div><div class="v">${state.sel.apl}</div><div class="k">APL</div></div>
       <div><div class="v">${fmtIn(RULES.moves.primary.allow(state.sel))}"</div><div class="k">Move</div></div>
@@ -185,7 +191,8 @@ export function renderCard() {
     </div>
     <div class="btnrow">
       ${RULES.orders ? `<button id="ordbtn">${state.sel.order === "conceal" ? "◖ Conceal" : "▲ Engage"}</button>` : ""}
-      <button id="endact">End activation</button>
+      <button id="otheract" title="Any 1AP action the app doesn't play out: pick up or place a marker, a mission action, a unique action. It only counts the AP."${state.sel.ap < 1 ? " disabled" : ""}>Other action 1AP</button>
+      <button id="endact">${tray.ctr === state.sel.id ? "End counteract" : "End activation"}</button>
     </div>
     <div class="weapons">${state.sel.weapons.map(k => {
       const w = WPN[k];
@@ -200,7 +207,8 @@ export function renderCard() {
       <button id="fightbtn" ${meleeFoes.length ? "" : "disabled"}>Fight 1AP</button>
     </div>`;
   if (RULES.orders) c.querySelector("#ordbtn").onclick = () => { snapshot(); state.sel.order = state.sel.order === "conceal" ? "engage" : "conceal"; refreshSight(); renderAll(); };
-  c.querySelector("#endact").onclick = () => endActivation(state.sel);
+  c.querySelector("#endact").onclick = () => tray.ctr === state.sel.id ? endCounteract(state.sel) : endActivation(state.sel);
+  c.querySelector("#otheract").onclick = () => otherAction(state.sel);
   c.querySelectorAll("input[name=wpn]").forEach(r => r.onchange = () => { state.sel.weapon = r.value; refreshSight(); renderAll(); });
   c.querySelector("#wdn").onclick = () => adjustWounds(state.sel, -1);
   c.querySelector("#wup").onclick = () => adjustWounds(state.sel, +1);
@@ -307,7 +315,104 @@ export function endActivation(op) {
   if (!op || !op.alive || !op.ready || !mayControl(op)) return;
   snapshot(); op.ready = false; op.ap = op.apl; op.used = [];
   if (state.sel === op) state.moveType = "reposition";
-  logLine(`<b>${op.name}</b> activation ends.`); cancelMode(); renderAll();
+  if (tracking()) tray.turn = 1 - op.team;
+  logLine(`<b>${op.name}</b> activation ends.${goNote()}`); cancelMode(); renderAll();
+}
+
+/* ---------- the turn sequence (engine/turn.js; rulesets with `turn`) ---------- */
+// initiative is decided: the Firefight phase's goes are being tracked
+const tracking = () => !!RULES.turn && (tray.init === 0 || tray.init === 1);
+export const turnNow = () => RULES.turn ? turnStatus(OPS, tray, !!RULES.orders) : null;
+// who is up next, for the end of a log line
+function goNote() {
+  const st = turnNow();
+  if (!st || st.phase === "strategy") return "";
+  if (st.phase === "end") return " Everyone is expended: score the turning point, then End TP.";
+  if (st.kind === "counteract") return ` <b>${TEAMNAME[st.side]}</b> has nobody ready: counteract or pass.`;
+  return st.kind === "activate" ? ` <b>${TEAMNAME[st.side]}</b> to activate (${st.left[0]} v ${st.left[1]} ready).` : "";
+}
+// The side with initiative this turning point. After the first, the side without it gains
+// more CP: End TP already gave each side the smaller amount, this adds the rest.
+export function setInitiative(side) {
+  if (!RULES.turn || !mayPlay() || (side !== 0 && side !== 1)) return;
+  snapshot();
+  const was = tray.init, T = RULES.turn, extra = T.cp.other - T.cp.init;
+  if (tray.tp > 1 && extra) {
+    // changed their minds: take it back. If it's already spent the count goes below zero
+    // (CP owed), so deciding again never hands the same CP out twice
+    if (was === 0 || was === 1) tray.cp[1 - was] -= extra;
+    tray.cp[1 - side] += extra;
+  }
+  tray.init = side; tray.turn = side;
+  const gain = cpGain(tray.tp, side, T);
+  logLine(`<b>${TEAMNAME[side]}</b> has initiative in turning point ${tray.tp} and activates first.` +
+    (tray.tp > 1 ? ` CP this turning point: ${TEAMNAME[0]} +${gain[0]}, ${TEAMNAME[1]} +${gain[1]}.` : ""));
+  renderAll();
+}
+// Back to the Strategy phase's question (a misclick).
+export function clearInitiative() {
+  if (!tracking() || !mayPlay()) return;
+  snapshot();
+  const extra = RULES.turn.cp.other - RULES.turn.cp.init;
+  const other = 1 - tray.init;
+  if (tray.tp > 1 && extra) tray.cp[other] -= extra;   // may go below zero: see setInitiative
+  tray.init = null; tray.turn = null;
+  logLine("Initiative cleared: decide it again." + (tray.cp[other] < 0 ? ` <b>${TEAMNAME[other]}</b> had already spent the extra CP: it owes ${-tray.cp[other]}.` : ""));
+  renderAll();
+}
+// A team rule the players set: this side's operatives may counteract on Conceal too.
+export function setCounterConceal(side, on) {
+  if (!RULES.turn || (side !== 0 && side !== 1) || !mayControl({ team: side })) return;
+  snapshot();
+  tray.cc = [0, 1].map(s => s === side ? !!on : !!(tray.cc && tray.cc[s]));
+  logLine(`<b>${TEAMNAME[side]}</b> ${on ? "counteracts on Conceal too" : "counteracts on Engage only"}.`);
+  renderAll();
+}
+// Counteract: an expended operative (on Engage, unless its side counteracts on Conceal too)
+// takes one free action, moving 2″ at most.
+export function canCounteract(op) {
+  const st = turnNow();
+  return !!st && st.kind === "counteract" && st.can.includes(op);
+}
+export function startCounteract(op) {
+  if (!op || !mayControl(op) || !canCounteract(op)) return;
+  snapshot();
+  tray.ctr = op.id; tray.ca = [...tray.ca, op.id];
+  op.ap = RULES.turn.counteract.ap; op.used = [];
+  state.sel = op; state.target = null; state.lastShot = null; state.moveType = "reposition";
+  logLine(`<b>${op.name}</b> counteracts: one ${op.ap}AP action for free, moving ${fmtIn(RULES.turn.counteract.move)}″ at most.`);
+  cancelMode(); renderAll();
+}
+// The counteract is over (its action is done, or the player gave it up): the go passes back.
+export function endCounteract(op, snap = true) {
+  if (!op || tray.ctr !== op.id) return;
+  if (snap) { if (!mayControl(op)) return; snapshot(); }
+  tray.ctr = null; tray.turn = 1 - op.team;
+  op.ap = op.apl; op.used = [];
+  if (state.sel === op) state.moveType = "reposition";
+  logLine(`<b>${op.name}</b>'s counteract is done.${goNote()}`);
+  if (snap) { cancelMode(); renderAll(); }
+}
+// Nobody counteracts this time: the go passes back to the side with ready operatives.
+export function passCounteract(side) {
+  const st = turnNow();
+  if (!st || st.kind !== "counteract" || st.side !== side || !mayControl({ team: side })) return;
+  snapshot(); tray.turn = 1 - side;
+  logLine(`<b>${TEAMNAME[side]}</b> passes on counteracting.${goNote()}`);
+  renderAll();
+}
+// An action has just been paid for: a counteract is one action, so it ends here.
+export function afterAction(op) {
+  if (op && tray.ctr === op.id && op.ap <= 0) endCounteract(op, false);
+}
+// A 1AP action the app only counts (markers, mission and unique actions).
+export function otherAction(op) {
+  if (!op || !op.alive || op.ap < 1 || !mayControl(op)) return;
+  snapshot();
+  op.ap -= 1; op.used.push("action");
+  logLine(`<b>${op.name}</b> takes an action (1AP, ${Math.max(0, op.ap)} left).`);
+  afterAction(op);
+  renderAll();
 }
 // Something to undo: the operative has acted, or is expended.
 export const canUndoActivation = op => !!op && op.alive && (!untouched(op) || orderChanged(op));
@@ -319,6 +424,8 @@ export function undoActivation(op) {
   snapshot();
   if (here) { op.x = st.x; op.y = st.y; op.z = st.z; if (RULES.orders) op.order = st.order; }
   op.ready = true; op.ap = op.apl; op.used = [];
+  if (tray.ctr === op.id) { tray.ctr = null; tray.ca = tray.ca.filter(id => id !== op.id); }   // the counteract is undone too
+  if (tracking()) tray.turn = op.team;
   if (state.sel === op) state.moveType = "reposition";
   logLine(`<b>${op.name}</b> activation undone${here ? " — back where it started" : ""}, ready again.`);
   cancelMode(); refreshSight(); renderAll();
@@ -340,6 +447,7 @@ export function setIncapacitated(op, down) {
     if (state.sel === op) state.sel = null;
     if (state.target === op) state.target = null;
     logLine(`<b>${op.name}</b> is incapacitated — off the table.`, true);
+    endCounteract(op, false);   // down in the middle of its counteract: the go passes back
   } else {
     const moved = Math.hypot(spot[0] - op.x, spot[1] - op.y) > 1e-6;
     op.x = spot[0]; op.y = spot[1];

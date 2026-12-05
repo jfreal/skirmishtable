@@ -70,7 +70,7 @@ export function updateProblem(prev, next, seat) {
   return null;
 }
 // The dice tray: up to 20 dice of 1–6, a target of 2–6, the value a die crits on (2–6),
-// re-rolled indexes within range.
+// re-rolled indexes within range, and the count of its rolls.
 export function cleanDice(d) {
   const dice = Array.isArray(d && d.dice) ? d.dice.filter(v => Number.isInteger(v) && v >= 1 && v <= 6).slice(0, 20) : [];
   return {
@@ -80,6 +80,7 @@ export function cleanDice(d) {
     lethal: d && Number.isInteger(d.lethal) && d.lethal >= 2 && d.lethal <= 6 ? d.lethal : 6,
     dice,
     rerolled: Array.isArray(d && d.rerolled) ? d.rerolled.filter(i => Number.isInteger(i) && i >= 0 && i < dice.length).slice(0, 20) : [],
+    n: d && Number.isInteger(d.n) && d.n >= 0 ? d.n % 1e6 : 0,
   };
 }
 // Both sides' dice trays. An old single tray (links from before there were two) lands in
@@ -114,7 +115,7 @@ export function cleanNotes(list) {
 
 /* ---------- cleaning incoming data ---------- */
 const num = (v, d) => typeof v === "number" && Number.isFinite(v) ? v : d;
-const ACTS = ["reposition", "dash", "charge", "shoot", "fight"];
+const ACTS = ["reposition", "dash", "charge", "shoot", "fight", "fallback", "action"];
 // Operatives from another browser: only the fields that change in play are taken, and
 // only in their known shapes; names, stats and weapons come from this browser's roster.
 // The incoming list says who is on the table: an operative this browser doesn't have yet
@@ -165,7 +166,12 @@ export function cleanTape(t) {
 export function cleanTray(t, d) {
   if (!t || typeof t !== "object") return d;
   const pair = (p, q) => Array.isArray(p) ? [num(p[0], q[0]), num(p[1], q[1])] : q;
-  return { tp: num(t.tp, d.tp), cp: pair(t.cp, d.cp), vp: pair(t.vp, d.vp) };
+  // the turn sequence (engine/turn.js): who has initiative, whose go it is, who has counteracted
+  const seat = v => v === 0 || v === 1 ? v : null;
+  const ca = Array.isArray(t.ca) ? [...new Set(t.ca.filter(id => opTeam(id) !== null))].slice(0, 2 * MAX_SIDE) : [];
+  return { tp: num(t.tp, d.tp), cp: pair(t.cp, d.cp), vp: pair(t.vp, d.vp),
+           init: seat(t.init), prev: seat(t.prev), turn: seat(t.turn), ca, ctr: opTeam(t.ctr) !== null ? t.ctr : null,
+           cc: [0, 1].map(s => Array.isArray(t.cc) && t.cc[s] === true) };
 }
 export function cleanMinis(sides, teamIds) {
   return [0, 1].map(i => {

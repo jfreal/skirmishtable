@@ -70,7 +70,7 @@ describe("cleaning what arrives", () => {
   });
   it("keeps the tray and miniatures to their shapes", () => {
     const d = { tp: 1, cp: [3, 3], vp: [0, 0] };
-    expect(cleanTray({ tp: 2, cp: [1, "x"], vp: null }, d)).toEqual({ tp: 2, cp: [1, 3], vp: [0, 0] });
+    expect(cleanTray({ tp: 2, cp: [1, "x"], vp: null }, d)).toMatchObject({ tp: 2, cp: [1, 3], vp: [0, 0] });
     expect(cleanMinis([{ team: "t1", picks: { A1: 2, "<x>": 1, A2: -1 } }, { team: "bad" }], ["t1"]))
       .toEqual([{ team: "t1", picks: { A1: 2 } }, { team: null, picks: {} }]);
   });

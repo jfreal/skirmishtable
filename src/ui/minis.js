@@ -5,6 +5,7 @@
  */
 import { TTS_TEAMS } from '../data/tts-teams.js';
 import { TEAMCOL, TEAMNAME } from '../config.js';
+import { forgetOp, tray } from '../engine/turn.js';
 import { MAX_SIDE, OPS, addOp, removeOp } from '../engine/world.js';
 import { minis, modelIndex, setPick, setTeam, teamOf } from '../view3d/units.js';
 import { mayControl } from '../net/sync.js';
@@ -51,6 +52,7 @@ export function removeOperative(id) {
   if (OPS.filter(o => o.team === op.team).length <= 1) { hint("A side keeps at least one operative."); return false; }
   snapshot();
   removeOp(id);
+  forgetOp(tray, op);              // its counteract goes with it; a new operative may get its id
   if (state.sel && state.sel.id === id) state.sel = null;
   if (state.target && state.target.id === id) state.target = null;
   if (state.drag && state.drag.op && state.drag.op.id === id) state.drag = null;

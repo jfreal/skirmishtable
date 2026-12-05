@@ -13,7 +13,7 @@ import { BH, BW, OPS } from '../engine/world.js';
 import { RULES, fmtIn, moveSpec } from '../rules/index.js';
 import { renderAll, renderOverlay } from './board.js';
 import { hint, logLine, svg } from './dom.js';
-import { cancelMode, defaultMoveType, refreshSight, snapshot, toggleOrder } from './panels.js';
+import { afterAction, cancelMode, defaultMoveType, refreshSight, snapshot, toggleOrder, tray } from './panels.js';
 import { mayControl } from '../net/sync.js';
 import { cancelMarker, placeMarkerAt } from './ops.js';
 import { opUnder, tapeBack, tapeClick, tapeFinish, tapeMove } from './tape.js';
@@ -48,6 +48,8 @@ export function armDrag(op, ev, from3d = false) {
 // move sits in the plan — so if a climb won't fit with the main move first, the planner
 // tries the secondary move first and saves the main move for the climb (arriving at
 // the wall early burns the spare inches as "wait").
+// In rulesets with a Fall Back: an operative that starts within an enemy's control range.
+const engagedNow = op => !!RULES.fallBack && foesNear(op.x, op.y, op.team, op.id, opR(op), op.z || 0).length > 0;
 function plansFor(op, type = state.moveType) {
   const M = RULES.moves, used = t => op.used.includes(t);
   const phase = (type, spec) => ({type, allow: spec.allow(op), climb: spec.climb});
@@ -61,13 +63,20 @@ function plansFor(op, type = state.moveType) {
     return {p1, p2, lo, hi, cap};
   };
   const primAvail = !used("reposition") && !used("charge"), secAvail = !used("dash");
+  const two = op.ap >= 2;                             // a second move action needs a second AP
+  // leaving an enemy's control range is a Fall Back, whatever move is picked: the main move's
+  // distance at its own AP cost
+  if (engagedNow(op)) return [plan({...prim, fallBack: true}, null)];
+  // ...and after one, the main move and the charge are spent: only the secondary move is left
+  if (RULES.fallBack && used("fallback")) return [plan(sec, null)];
   if (type === "charge" && M.charge) return [plan(phase("charge", M.charge), null)];
-  if (type === "dash") return primAvail ? [plan(sec, prim)] : [plan(sec, null)];
-  return secAvail ? [plan(prim, sec), plan(sec, prim)] : [plan(prim, null)];
+  if (type === "dash") return primAvail && two ? [plan(sec, prim)] : [plan(sec, null)];
+  return secAvail && two ? [plan(prim, sec), plan(sec, prim)] : [plan(prim, null)];
 }
 
 // A Charge can't share an activation with another move (and isn't repeated).
-const mayCharge = op => !!RULES.moves.charge && !["reposition", "dash", "charge"].some(t => op.used.includes(t));
+// Nor can an operative that is already within an enemy's control range (it Fights or Falls Back).
+const mayCharge = op => !!RULES.moves.charge && !["reposition", "dash", "charge"].some(t => op.used.includes(t)) && !engagedNow(op);
 
 // Which layer a drag at (gx, gy) is aiming for: `hint` when the view knows (the 3D table
 // picks the surface under the pointer: an upper floor or the table), else the layer the
@@ -93,7 +102,7 @@ function planDrag(x, y, hint, up) {
   // routes round it), so dragging there turns the move into a Charge (Move + 2″, 1AP) when
   // one is allowed. A Charge may enter one enemy's control range, then has to stay in it.
   const intoFoes = foesNear(gx, gy, d.op.team, d.op.id, R, layerZ(gl)).length > 0;
-  const charging = state.moveType === "charge" || (intoFoes && mayCharge(d.op));
+  const charging = !engagedNow(d.op) && !d.op.used.includes("fallback") && (state.moveType === "charge" || (intoFoes && mayCharge(d.op)));
   d.autoCharge = charging && state.moveType !== "charge";
   const plans = plansFor(d.op, charging ? "charge" : state.moveType);
   let bestPlan = null;
@@ -122,6 +131,10 @@ function planDrag(x, y, hint, up) {
     d.foes = foesNear(end[0], end[1], d.op.team, d.op.id, R, d.goalZ);
     d.why = placeBlocked(end[0], end[1], d.op.id, d.goalLayer) ? "occupied"
       : charging && !d.foes.length ? "a Charge must end within engagement range"
+      : pl.p1.fallBack && tray.ctr === d.op.id ? `a Fall Back costs ${RULES.fallBack.ap}AP — a counteract is one action`
+      : pl.p1.fallBack && ["reposition", "charge"].some(t => d.op.used.includes(t)) ? `a Fall Back can't follow a ${RULES.moves.primary.label} or ${RULES.moves.charge.label} in the same activation`
+      : pl.p1.fallBack && d.op.ap < RULES.fallBack.ap ? `a Fall Back costs ${RULES.fallBack.ap}AP — ${d.op.name} has ${d.op.ap} left`
+      : pl.p1.fallBack && (d.foes.length || intoFoes) ? "a Fall Back can't end within an enemy's control range"
       : !charging && (d.foes.length || intoFoes) && RULES.moves.charge ? "engagement range — can't Charge after moving"
       : null;
     d.valid = !d.why;
@@ -153,8 +166,10 @@ function landDrag(d) {
     d.op.order = "engage";
     logLine(`<b>${d.op.name}</b> flips to ▲ Engage to charge.`);
   }
-  d.op.ap -= chained ? 2 : 1;
+  const fellBack = !!d.p1.fallBack, wasCounter = tray.ctr === d.op.id;
+  d.op.ap -= fellBack ? RULES.fallBack.ap : chained ? 2 : 1;
   d.op.used.push(d.p1.type);
+  if (fellBack) d.op.used.push("fallback");
   if (chained) d.op.used.push(d.p2.type);
   const verb = t => moveSpec(t).verb;
   const climbNote = vert.length ? ` incl. ${vert.map(st => st.kind === "up"
@@ -162,7 +177,9 @@ function landDrag(d) {
       : st.kind === "drop" ? `dropping ${st.climb}" off ${st.level.name} (${fmtIn(st.down)}" counted)`
       : `climbing over ${st.climb}" terrain (${fmtIn(st.up)}" up, ${fmtIn(st.down)}" down)`).join(", then ")}` : "";
   const repeatNote = repeat ? ' <span class="crit">— repeated move action, players adjudicate</span>' : "";
-  logLine(chained
+  logLine(fellBack
+    ? `<b>${d.op.name}</b> falls back ${fmtIn(d.total)}" (${RULES.fallBack.ap}AP)${climbNote}${repeatNote}.`
+    : chained
     ? `<b>${d.op.name}</b> ${verb(d.p1.type)} ${fmtIn(d.primAllow)}" then ${verb(d.p2.type)} ${fmtIn(d.total - d.primAllow)}" (2AP)${climbNote}${repeatNote}.`
     : `<b>${d.op.name}</b> ${verb(d.p1.type)} ${fmtIn(d.total)}" (${fmtIn(d.primAllow)}" allowed)${climbNote}${repeatNote}.`);
   const enemies = OPS.filter(o => o.alive && o.team !== d.op.team && opGap(d.op, o) <= CTRL + 1e-9);
@@ -173,6 +190,11 @@ function landDrag(d) {
   if (charged) {
     state.moveType = "reposition";
     hint(`${d.op.name} charged into ${enemies.map(e => e.name).join(", ")} — Fight!`);
+  } else if (fellBack) {                              // only the secondary move is left, if there is AP for it
+    state.moveType = "dash";
+    hint(d.op.ap >= 1 && !d.op.used.includes("dash")
+      ? `${d.op.name} fell back — drag again to ${M.secondary.label} ${fmtIn(M.secondary.allow(d.op))}".`
+      : `${d.op.name} fell back — no move left this activation.`);
   } else if (state.moveType !== "dash" && !d.op.used.includes("dash")) {
     state.moveType = "dash";
     hint(`${d.op.name}: movement ② still available — drag again to ${M.secondary.label} ${fmtIn(M.secondary.allow(d.op))}".`);
@@ -182,6 +204,8 @@ function landDrag(d) {
   } else {
     hint(`${d.op.name}: both movements used this activation.`);
   }
+  afterAction(d.op);                                  // a counteract is one action: it ends here
+  if (wasCounter && tray.ctr !== d.op.id) hint(`${d.op.name}'s counteract is done.`);
   renderAll();
 }
 

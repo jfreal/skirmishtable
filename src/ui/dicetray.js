@@ -8,7 +8,8 @@
 import { TEAMNAME } from '../config.js';
 import { logLine } from './dom.js';
 
-const emptyTray = side => ({ who: side, label: "", hit: 3, lethal: 6, dice: [], rerolled: [] });
+// `n` counts the tray's rolls: a new roll is told from an old one that shows the same faces
+const emptyTray = side => ({ who: side, label: "", hit: 3, lethal: 6, dice: [], rerolled: [], n: 0 });
 export const diceTrays = [emptyTray(0), emptyTray(1)];
 let canRoll = () => true;
 const listeners = [], renders = [];
@@ -35,6 +36,7 @@ const fmt = (dice, hit, lethal = 6) => dice.map(v => { const r = dieResult(v, hi
 export function setRoll(values, who, label = "", rerolled = [], note = "") {
   const t = tray(who);
   t.label = label; t.lethal = 6; t.dice = values.slice(0, 20); t.rerolled = [...new Set(rerolled)].filter(i => i < t.dice.length);
+  t.n = (t.n | 0) + 1;
   const c = tally(t.dice, t.hit);
   logLine(`<b>${TEAMNAME[t.who]}</b> rolls ${t.dice.length}D (${t.hit}+)${label ? " " + label : ""} — ` +
     `[${fmt(t.dice, t.hit)}] → <b>${c.crit} crit, ${c.norm} hit</b>${note}`);
@@ -43,7 +45,7 @@ export function setRoll(values, who, label = "", rerolled = [], note = "") {
 // dice from Shoot / Fight, into that side's tray, so both players see them land;
 // `lethal`: the value the weapon crits on, so the tray counts the dice as the engine did
 export function showRoll(dice, hit, who, label, lethal = 6) {
-  Object.assign(tray(who), { dice: [...dice], hit, lethal, label, rerolled: [] });
+  Object.assign(tray(who), { dice: [...dice], hit, lethal, label, rerolled: [], n: (tray(who).n | 0) + 1 });
   changed();
 }
 // re-roll several dice at once (picked up out of their slots and thrown again): one log line.
@@ -56,6 +58,7 @@ export function rerollDice(who, idx, values, note = "") {
   const was = ok.map(([i]) => t.dice[i]);
   for (const [i, v] of ok) t.dice[i] = v;
   t.rerolled = [...new Set([...t.rerolled, ...ok.map(([i]) => i)])];
+  t.n = (t.n | 0) + 1;
   const c = tally(t.dice, t.hit, t.lethal);
   logLine(`<b>${TEAMNAME[t.who]}</b> re-rolls: ${was.join(" ")} → <b>${ok.map(([, v]) => v).join(" ")}</b> · now [${fmt(t.dice, t.hit, t.lethal)}] → <b>${c.crit} crit, ${c.norm} hit</b>${note}`);
   changed();
